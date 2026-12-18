@@ -1,0 +1,23 @@
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+build*/
+logs/
+# LaTeX intermediates
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.out
+# large or private raw data
+robot_arm/data/
+picar/overhead/data/
+picar/overhead/model.pt
+picar/overhead/calibration*
+manipulation/results/*
+!manipulation/results/summary.csv
+!manipulation/results/episodes.csv
+!manipulation/results/figures/
+!manipulation/results/videos/

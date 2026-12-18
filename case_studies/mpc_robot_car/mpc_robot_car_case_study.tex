@@ -1,0 +1,231 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,margin=20mm,bottom=24mm]{geometry}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array,booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,fit,positioning,backgrounds}
+
+\definecolor{net}{HTML}{2A78D6}
+\definecolor{flow}{HTML}{EB6834}
+\definecolor{rule}{HTML}{8A94A1}
+\definecolor{wash}{HTML}{EEF2F7}
+
+\titleformat{\section}{\Large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{22pt}{8pt}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{14pt}{4pt}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.6em}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Unnumbered caption in the style "Figure. text"
+\newcommand{\figcap}[1]{\par\vspace{6pt}{\small\textbf{Figure.} #1\par}}
+\newcommand{\runin}[1]{\textbf{#1}\hspace{0.6em}}
+\newcommand{\fact}[2]{{\Large\bfseries #1}\par\vspace{3pt}{\footnotesize\raggedright #2\par}}
+\newcommand{\dotmark}[1]{\textcolor{#1}{\rule[0.1ex]{0.9ex}{0.9ex}}\hspace{0.4em}}
+
+\begin{document}
+
+{\footnotesize\rmfamily\scshape Case study \,$\cdot$\, model-predictive control \,$\cdot$\, PiCar-X robot car \,$\cdot$\, November 2026}
+
+\vspace{6pt}
+{\huge\bfseries Learned-model MPC on a real robot car\par}
+\vspace{6pt}
+
+{\large Two model-predictive controllers were validated on a small robot car (SunFounder PiCar-X on a Raspberry Pi): a deterministic controller built on a neural-network car model, and a stochastic controller built on NormFlowSDE. An overhead webcam tracks the vehicle, a planner computes a route around obstacles, and the controller steers the car using a dynamics model learned from two minutes of its own driving data. On the physical car, both controllers completed a four-obstacle course in three of three runs without touching an obstacle, and the stochastic controller maintained a slightly larger clearance, as simulation had predicted.\par}
+
+\vspace{4pt}
+\noindent
+\setlength{\tabcolsep}{6pt}%
+\begin{tabular}{|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|}
+\hline
+\fact{3 of 3}{Runs in which each controller reached the goal on the four-obstacle course without contact.} &
+\fact{$\le$ 2.3\,cm}{Largest deviation from the planned route observed in any of the six runs.} &
+\fact{2.4 $\rightarrow$ 1.4\,cm}{Position error after 1.5\,s of prediction, from the single-track model alone to the learned models.} &
+\fact{35 / 65\,ms}{Computation time per control step with the network model and with NormFlowSDE, within a 100\,ms cycle.}\\[2pt]
+\hline
+\end{tabular}
+
+\section{Background: MPC on a learned car model}
+
+Model-predictive control (MPC) selects commands by prediction: at every control step, many candidate command sequences are simulated on a model of the car, each predicted path is scored against a cost function, and the first command of the cost-weighted average is applied before the procedure is repeated at the next step. The quality of the controller therefore depends directly on the quality of its model.
+
+Both controllers examined here share a physical baseline, a single-track (bicycle) model with seven fitted parameters. Its state comprises the pose $(x, y, \theta)$ of the tracked point, the forward speed $v$ and the steering angle $\delta$, and its yaw rate and steady speed are given by
+\[
+\frac{\mathrm{d}\theta}{\mathrm{d}t} = \frac{v \tan\bigl(k\,(\delta + \delta_0)\bigr)}{L},
+\qquad
+v_{\mathrm{ss}} = b_0 + b_1\, u_{\mathrm{motor}},
+\]
+where $\delta_0$ denotes the steering trim, $k$ a steering gain, $L$ the wheelbase and $u_{\mathrm{motor}}$ the motor command. Steering and speed follow their commanded values with first-order lags, one step lasts 0.1\,s, and commands act with a transport delay of one step. The two controllers differ in how this baseline is extended with what the car's own driving data reveal.
+
+\subsection{\dotmark{net}Network-based MPC}
+\begin{itemize}
+\item \textbf{Model.} The single-track model is augmented by a small neural network that corrects the predicted speed, yaw rate and lateral velocity.
+\item \textbf{Prediction.} The model is deterministic, so that each command sequence yields exactly one predicted path.
+\item \textbf{Training.} The network minimises the position and heading error of paths rolled out over 1.5\,s.
+\end{itemize}
+
+\subsection{\dotmark{flow}NormFlowSDE-based stochastic MPC}
+\begin{itemize}
+\item \textbf{Model.} A stochastic differential equation in which the single-track model acts as the drift, while the noise is transformed by a conditional normalizing flow (RealNVP).
+\item \textbf{Prediction.} Each rollout is one sample of where the car may go, so that the model predicts a distribution over paths; the mean of the transformed noise is the learned correction and its scatter is the uncertainty.
+\item \textbf{Training.} The model minimises the energy score of its sampled paths, which rewards a spread that matches the observed scatter.
+\end{itemize}
+
+\section{Research question}
+
+Both controllers had performed well in simulation. The question addressed here is whether they remain reliable on hardware, where actuation delays, sensor noise and a model learned from limited data all affect performance, and whether the uncertainty predicted by NormFlowSDE produces a measurable difference in driving behaviour.
+
+\runin{Expectation.} If the learned models are sufficiently accurate, both controllers should follow the planned route and reach the goal without contact. The stochastic controller, which evaluates the obstacle cost on the least favourable of its sampled paths, should in addition keep a larger distance from obstacles, as it did in simulation.
+
+\runin{Test.} The tracker, the planner, the course and the starting pose are held fixed while only the model inside the controller is exchanged, so that any difference between the two conditions is attributable to the model and to the way in which the controller uses it.
+
+\section{System overview}
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=rule, fill=white, rounded corners=2pt, minimum width=31mm, minimum height=10.5mm, align=center, inner sep=2pt},
+  main/.style={box, draw=net, line width=0.9pt},
+  wire/.style={draw=rule, line width=0.6pt, -{Latex[length=2mm]}},
+  zone/.style={draw=rule!50, fill=wash, rounded corners=3pt, inner sep=5mm},
+  lab/.style={font=\footnotesize\bfseries, anchor=south west}]
+\node[box] (obs) at (0,0) {\textbf{Obstacle finder}\\[-1pt]{\scriptsize from webcam image}};
+\node[box] (plan) at (3.9,0) {\textbf{Route planner}\\[-1pt]{\scriptsize hybrid A* search}};
+\node[main] (mpc) at (7.8,0) {\textbf{MPC controller}\\[-1pt]{\scriptsize replans at 10\,Hz}};
+\node[box] (trk) at (0,-2.2) {\textbf{Tracker}\\[-1pt]{\scriptsize pose from webcam}};
+\node[box] (mdl) at (7.8,-2.2) {\textbf{Car model}\\[-1pt]{\scriptsize network or NormFlowSDE}};
+\node[box] (dmn) at (12.7,0) {\textbf{Safety daemon}\\[-1pt]{\scriptsize watchdog, sonar stop}};
+\node[box] (mot) at (12.7,-2.2) {\textbf{Motors, steering}\\[-1pt]{\scriptsize PiCar-X hardware}};
+\begin{scope}[on background layer]
+\node[zone, fit=(obs)(mpc)(trk)(mdl)] (pc) {};
+\node[zone, fit=(dmn)(mot)] (car) {};
+\end{scope}
+\node[lab] at (pc.north west) {PC: perception, planning, control};
+\node[lab] at (car.north west) {Car (Raspberry Pi)};
+\draw[wire] (obs) -- (plan);
+\draw[wire] (plan) -- (mpc);
+\draw[wire] (trk.east) -| node[pos=0.25, above, font=\scriptsize] {car pose} (plan.south);
+\draw[wire] (mdl) -- (mpc);
+\draw[wire] (mpc) -- node[above, font=\scriptsize] {10\,Hz} (dmn);
+\draw[wire] (dmn) -- (mot);
+\draw[wire, dashed] (mot.south) -- ++(0,-1.15) -| node[pos=0.25, above, font=\scriptsize] {the overhead webcam observes where the car went} (trk.south);
+\end{tikzpicture}
+\end{center}
+\figcap{Schematic of the control loop. All perception, planning and control computations run on the PC, whereas the car runs only a lightweight daemon that executes the received commands and is able to stop the vehicle independently. The pose estimated by the tracker is used both by the route planner and, directly, by the controller; the dashed line is the physical feedback path through the overhead webcam.}
+
+\runin{Timing requirement.} The control loop runs at 10\,Hz, so that within each cycle of 100\,ms the pose must be read from the tracker, the controller must compute its command, and the command must reach the car. The computation takes approximately 35\,ms with the network model and 65\,ms with NormFlowSDE, which leaves a margin of 65\,ms and 35\,ms respectively. A stalled loop cannot keep the car moving: the PC transmits a zero motor command once its control loop has not refreshed the command for 250\,ms, and the car stops by itself after 300\,ms without a fresh command.
+
+\begin{center}
+\includegraphics[width=0.62\linewidth]{figures/setting.jpg}
+\end{center}
+\figcap{The experimental setting as seen by the overhead webcam, with the annotations drawn by the software before a run. The four flat obstacles are circled in red and the drivable area is outlined in yellow; the tracked car and its heading are marked, and the planned route is drawn in blue.}
+
+\section{Experimental design}
+
+{\small
+\begin{tabularx}{\linewidth}{@{\hspace{4pt}}L{27mm}YL{48mm}@{}}
+\toprule
+\textbf{Stage} & \textbf{Procedure} & \textbf{Scale}\\
+\midrule
+Tracking & A webcam above the floor detects three orange markers on the car, from which position and heading are estimated; the estimate is corrected for the height of the markers, so that the car, the obstacles and the route share one floor frame & Camera 1.36\,m above the floor, markers 9.9\,cm high; 8 pixels correspond to approximately 1\,cm\\
+Data collection & The car is driven with varied commands while its pose is logged; every fifth run is held out in its entirety for evaluation & 30 runs, two minutes of driving, divided into windows of 1.5\,s\\
+Model fitting & The single-track parameters and the two learned extensions are fitted by rolling each model forward from the start of a window with the logged commands & 7 physical parameters; NormFlowSDE fitted with three seeds\\
+Planning & A hybrid A* search over kinematically feasible arcs produces a route that keeps the outline of the car at a specified clearance from every obstacle; if no such route exists, the run is not started & Minimum radius 0.37\,m, clearance 4\,cm\\
+Control & A sampling-based MPC (MPPI) rolls out candidate command sequences on the learned model; with the stochastic model each candidate is sampled several times and the obstacle cost is evaluated over the worst quarter of the samples & 400 candidates over 2\,s every 0.1\,s; 4 samples per candidate\\
+Closed-loop evaluation & Both controllers drive the same course from the same starting pose in alternating order & Four obstacles, path of 0.66\,m, 3 runs per controller\\
+Implementation & On-board software in C++17 and Python; PC-side software in Python with PyTorch and JAX, tested against a simulator & 28 tests of the PC side\\
+\bottomrule
+\end{tabularx}
+}
+
+\subsection{Safety layers}
+
+The system contains three independent safety layers, each of which is able to stop the car, so that a fault in the controller, the camera or the network cannot leave the vehicle in motion.
+
+\begin{enumerate}
+\item \textbf{On the car.} The daemon limits the motor and steering commands and arms only on an explicit request when at least 50\,cm are clear ahead. It stops the car on any sonar reading at or below 35\,cm, after 300\,ms without a fresh command, on loss of the connection, and 60\,s after arming; every stop is latched and requires a restart of the daemon.
+\item \textbf{On the link.} The PC transmits a zero motor command whenever the control loop has not refreshed its command for 250\,ms.
+\item \textbf{In the run loop.} The car is armed only while it is tracked inside the drivable area and after a key press by the operator, and it is stopped when tracking is lost for 0.4\,s, when the car leaves the area, or when its outline reaches an obstacle.
+\end{enumerate}
+
+\section{Result 1: the learned models reduce the prediction error}
+
+{\small
+\begin{tabularx}{\linewidth}{@{\hspace{4pt}}Yrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Position error at 1.5\,s} & \textbf{Heading error at 1.5\,s} & \textbf{Truth inside the 90\,\% interval}\\
+\midrule
+Single-track alone & 2.4\,cm & 3.7$^\circ$ & none (deterministic)\\
+\dotmark{net}Single-track + network & 1.4\,cm & 2.2$^\circ$ & none (deterministic)\\
+\dotmark{flow}Single-track + NormFlowSDE (3 seeds) & 1.3\,--\,1.4\,cm & 1.9\,--\,2.0$^\circ$ & 85\,--\,92\,\%\\
+\bottomrule
+\end{tabularx}
+}
+
+{\footnotesize Open-loop prediction over 1.5\,s with the logged commands, evaluated on 116 held-out windows from six runs.\par}
+
+Learning from the car's own driving data reduced the position error from 2.4\,cm for the single-track model alone to approximately 1.4\,cm for both learned models. In addition, the NormFlowSDE model provides a 90\,\% prediction interval that contained the true position in 85 to 92\,\% of the windows, which indicates that its uncertainty estimate is approximately calibrated.
+
+\section{Result 2: both controllers complete the course on the real car}
+
+{\small
+\begin{tabularx}{\linewidth}{@{\hspace{4pt}}Yrr@{}}
+\toprule
+\textbf{Mean (range) over 3 runs} & \dotmark{net}\textbf{Network model} & \dotmark{flow}\textbf{NormFlowSDE, 4 samples}\\
+\midrule
+Reached the goal & 3 of 3 & 3 of 3\\
+Closest approach to an obstacle (4\,cm planned) & 3.7\,cm (3.6\,--\,3.7) & 4.0\,cm (3.7\,--\,4.2)\\
+Distance from route, mean & 0.35\,cm & 0.39\,cm\\
+Distance from route, largest & 1.6\,cm (1.2\,--\,2.3) & 1.0\,cm (0.8\,--\,1.2)\\
+Stopped from the goal & 3.2\,cm (2.5\,--\,3.7) & 2.7\,cm (1.9\,--\,4.2)\\
+\bottomrule
+\end{tabularx}
+}
+
+\begin{center}
+\includegraphics[width=0.92\linewidth]{figures/comparison.png}
+\end{center}
+\figcap{All six runs on the same course: the driven paths of both controllers, and the four metrics of the table for each individual run. The six paths are nearly coincident. The NormFlowSDE runs lie at or slightly beyond the planned clearance of 4\,cm, whereas the runs with the network model lie slightly inside it.}
+
+\begin{center}
+\includegraphics[width=0.92\linewidth]{figures/run-network.png}
+\end{center}
+\figcap{One run of the network-based MPC (0.65\,m in 3.0\,s, closest approach 3.7\,cm, stopped 2.5\,cm from the goal). The planned route and the driven path are superimposed on the floor image recorded at the start of the run, together with the time histories of steering, speed and obstacle clearance.}
+
+\begin{center}
+\includegraphics[width=0.92\linewidth]{figures/run-normflowsde.png}
+\end{center}
+\figcap{One run of the NormFlowSDE-based stochastic MPC (0.64\,m in 3.0\,s, closest approach 4.2\,cm, stopped 1.9\,cm from the goal). The clearance remains above the requested 4\,cm throughout the passage between the obstacles.}
+
+\subsection{Interpretation}
+
+\runin{Task performance.} Both controllers reached the goal in every run without contact, with a mean deviation from the planned route below 0.4\,cm and a largest deviation of 2.3\,cm, so that the models learned from two minutes of data proved adequate for closed-loop control on this course.
+
+\runin{Clearance.} The stochastic controller maintained a clearance that was a few millimetres larger than that of the network-based controller, in agreement with the prediction from simulation. The difference is small because the car behaves predictably on this course, the learned scatter of approximately 1.3\,cm at 1.5\,s being small in comparison with the planned clearance of 4\,cm.
+
+\runin{Computational cost.} A control step requires approximately 35\,ms with the network model and 65\,ms with NormFlowSDE and four samples per candidate on the CPU of the PC, both of which fit within the control cycle of 100\,ms.
+
+\section{Conclusion}
+
+Both the network-based MPC and the NormFlowSDE-based stochastic MPC transferred from simulation to the physical car: with a model learned from two minutes of driving data, each controller completed the four-obstacle course in three of three runs and followed the planned route to within 2.3\,cm. The stochastic controller additionally kept a slightly larger distance from the obstacles, which is the behaviour that its risk-sensitive obstacle cost is intended to produce.
+
+Given that each controller was run only three times, the results are interpreted as evidence that both controllers work on the real vehicle, and not as evidence that one outperforms the other.
+
+\vfill
+{\footnotesize All measurements reported in this document were obtained in my own experiments; the closed-loop runs were carried out on 16 November 2026 with a SunFounder PiCar-X, a Raspberry Pi and a desktop PC.\par}
+
+\end{document}

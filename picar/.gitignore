@@ -1,0 +1,11 @@
+build*/
+logs/
+__pycache__/
+*.pyc
+environment-report.json
+*.zip
+*.tar
+.venv-overhead/
+overhead/data/
+overhead/model.pt
+overhead/calibration*

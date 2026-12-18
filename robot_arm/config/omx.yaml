@@ -1,0 +1,131 @@
+# OpenManipulator-X (ROBOTIS), detected 2026-11-18 on the overhead-camera bench.
+# 5 x Dynamixel XM430-W350 (model 1020, fw 46), protocol 2.0, 1 Mbps, U2D2 on COM5.
+# Angles: q = sign * (tick - zero_tick) * 2*pi/4096 [rad]. Kinematic convention
+# (verified against the folded rest pose seen on the camera): joints 2-4 pitch,
+# positive = tilt forward/down; q = 0 is "link2 up, link3+link4 horizontal forward".
+
+bus:
+  port: COM5
+  baudrate: 1000000
+
+joints:            # order defines the state vector order
+  - {name: joint1, id: 11, zero_tick: 2048, sign: 1, min: -2.6, max: 2.6}   # base yaw
+  - {name: joint2, id: 12, zero_tick: 2048, sign: 1, min: -1.8, max: 1.5}   # shoulder pitch
+  - {name: joint3, id: 13, zero_tick: 2048, sign: 1, min: -1.5, max: 1.6}   # elbow pitch
+  - {name: joint4, id: 14, zero_tick: 2048, sign: 1, min: -1.8, max: 2.0}   # wrist pitch
+
+gripper:
+  name: gripper
+  id: 15
+  zero_tick: 2048
+  sign: 1
+  mode: hold        # hold = torque on at its current opening; free = torque off
+  # Robot session (omx.session): gripper runs in current-based position mode; the goal
+  # current caps the squeeze force. Open/closed ticks come from config/gripper_calib.yaml
+  # (python -m omx.tasks calibrate-gripper).
+  open_direction: -1        # decreasing ticks open (seen on camera 2026-11-18; + end = closed)
+  speed: 1.5                # rad/s of the servo; host-side goal ramp (servo profile disabled)
+  stall_lag_ticks: 60       # gripper behind the ramp by more than this => end stop / object
+  calib_current_A: 0.15
+  open_current_A: 0.30
+  close_current_A: 0.25     # default grasp force cap
+  grasp_min_frac: 0.04      # stall above this opening fraction => object in hand
+
+# Limits for Cartesian / task motions (omx.session); stricter speeds than excitation,
+# but the tip may go down to the plate for grasping.
+tasks:
+  max_joint_speed: 0.8      # rad/s, default timing of joint moves
+  max_linear_speed: 0.05    # m/s, default timing of straight-line moves
+  max_pitch_speed: 0.5      # rad/s
+  min_tip_height: 0.015     # m, gripper centre point (fingertips reach lower!)
+  min_wrist_height: 0.03
+  min_tip_radius: 0.08
+
+# Link geometry [m] (ROBOTIS OM-X URDF), used only for safety checks / metadata.
+kinematics:
+  joint2_offset: [0.012, 0.077]   # (radial, z) of joint2 above the base plate
+  link2: [0.024, 0.128]
+  link3: [0.124, 0.0]
+  link4: [0.126, 0.0]             # wrist -> gripper centre
+
+# Nominal actuator data (datasheet, NOT calibrated) - stored in metadata only.
+actuator:
+  model: XM430-W350-T
+  gear_ratio: 353.5
+  kt_nominal_Nm_per_A: 1.78       # 4.1 N*m stall / 2.3 A stall @ 12 V
+  current_unit_A: 0.00269
+  velocity_unit_rad_s: 0.023980   # 0.229 rpm
+  pwm_unit_duty: 0.00113
+
+control:
+  rate_hz: 100      # host loop: sync-write goal + sync-read state each tick
+
+# Servo position-loop gains (raw units: Kp=P/128, Ki=I/65536, Kd=D/16), applied in RAM at the
+# start of every session/recording and restored afterwards. Tuned 2026-11-18 (omx.tune, runs
+# data/20261118_202953_task_tune and _203323_task_tune): factory P800/I0/D0 left a 15 mrad
+# gravity lag on joints 2-3 (I removes it, error 3x lower) and a ~4.5 Hz limit cycle on the
+# base (lower P + D halves it). D on the base above ~1000 shakes the other joints.
+servo_gains:
+  joint1: {P: 400, I: 150, D: 1000}
+  joint2: {P: 800, I: 300, D: 0}
+  joint3: {P: 800, I: 300, D: 0}
+  joint4: {P: 800, I: 300, D: 0}
+
+safety:
+  max_tracking_error: 0.40   # rad, |q - q_cmd| -> abort and return to rest
+  max_current_A: 2.2         # any motor -> abort
+  max_temp_C: 65
+  max_joint_speed: 2.5       # rad/s, planned trajectory check
+  max_joint_acc: 20.0        # rad/s^2, planned trajectory check
+  min_tip_height: 0.06       # m above plate, during excitation segments
+  min_wrist_height: 0.04
+  min_tip_radius: 0.10       # m from base axis (keeps gripper away from base)
+  approach_time: 5.0         # s, rest -> centre and centre -> rest
+  max_comm_errors: 10        # consecutive failed sync reads -> abort (goals are still sent;
+                             # 10 = 100 ms without feedback; 5 tripped on cable glitches 2026-11-25)
+
+# Aluminium base plate in the base frame [m]. Estimated by mapping the plate edges in the
+# calibrated overhead image of 2026-11-18 (data/reach_overlay.jpg) back to the plate plane;
+# the front edge (x max) was at the image border, so it is approximate (+-1 cm).
+plate:
+  x: [-0.04, 0.27]
+  y: [-0.17, 0.17]
+
+poses:
+  centre: [0.0, -0.3, 0.3, 0.6]   # excitation centre; tip at ~0.23 m out, ~0.13 m up
+
+camera:
+  enabled: true
+  name: Brio        # DirectShow device is chosen by NAME (index only if name is empty)
+  index: 1          # 0 = laptop webcam, 1 = Logitech Brio 105 (overhead)
+  width: 1280
+  height: 720
+  fps: 30
+  autofocus: false
+  exposure: null    # null = auto; e.g. -7 (DirectShow log2 s) to freeze motion blur
+
+experiments:
+  passive:          # torque off, move the arm by hand (state estimation / friction)
+    duration: 60
+  fourier:          # Swevers-type periodic multisine (dynamics identification)
+    period: 10.0
+    harmonics: 5
+    periods: 6
+    amplitude: [0.8, 0.35, 0.35, 0.5]
+    fade: 2.0
+    seed: 0
+    seed_tries: 200  # next seeds are tried until the safety checks pass
+  chirp:            # single-joint linear chirp, others hold (servo / OC model)
+    joint: joint1
+    amplitude: 0.15
+    f0: 0.1
+    f1: 3.0
+    duration: 40.0
+    fade: 2.0
+  prbs:             # single-joint random position steps (servo step response)
+    joint: joint1
+    amplitude: 0.10
+    min_dwell: 0.2
+    max_dwell: 1.0
+    duration: 30.0
+    seed: 0

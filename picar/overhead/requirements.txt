@@ -1,0 +1,5 @@
+# PC side only (Windows, Python 3.12). The Pi needs none of these.
+numpy
+opencv-python
+# CPU build: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch

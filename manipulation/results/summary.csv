@@ -1,0 +1,7 @@
+controller,clearance_mm,episodes,successes,success_rate,ci95_low,ci95_high,median_insertion_time_s,median_peak_contact_force_N,max_peak_contact_force_N,median_mean_contact_force_N,max_penetration_mm,failures
+impedance,0.2,50,42,0.84,0.715,0.917,24.04,31.4,75.2,8.7,0.078,hole_not_found: 7; timeout: 1
+impedance,0.5,50,50,1.0,0.929,1.0,10.53,26.2,34.5,7.7,0.061,
+impedance,1.0,50,50,1.0,0.929,1.0,7.54,24.8,29.5,7.4,0.052,
+position,0.2,50,23,0.46,0.33,0.596,33.85,47.9,106.3,13.8,0.085,force_limit: 7; hole_not_found: 20
+position,0.5,50,49,0.98,0.895,0.996,6.12,45.6,65.8,13.6,0.08,force_limit: 1
+position,1.0,50,49,0.98,0.895,0.996,4.7,43.4,93.1,13.3,0.067,force_limit: 1

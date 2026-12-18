@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+logs/
+results/*
+!results/summary.csv
+!results/figures/
+!results/videos/
+report/*.aux
+report/*.log
+!results/episodes.csv
+BRIEF.md

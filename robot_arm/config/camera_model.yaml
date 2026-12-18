@@ -1,0 +1,41 @@
+P:
+- - 146.0016858021255
+  - -750.8915690297287
+  - 521.0069211080686
+  - -213.4768434503268
+- - -612.14382636594
+  - 25.54417473070912
+  - 543.5846644907876
+  - -50.71137148440922
+- - 0.4254971079145593
+  - -0.04937089816473952
+  - 0.9036120437282544
+  - -0.39517249322225034
+rail_above_gripper_centre_m: 0.05
+note: '3x4 projection: [u,v,1]^T ~ P [x,y,z_model,1]^T, robot base frame [m]. z_model
+  = gripper-centre height of the calibration poses; a physical point at height h has
+  z_model = h - rail_above_gripper_centre_m (assumed 0.05 m, not measured). Valid
+  only while the camera is not moved.'
+run: 20261118_211047_task_camcal2
+points:
+- z04_1
+- z04_2
+- z04_4
+- z04_5
+- z09_0
+- z09_1
+- z09_2
+- z09_3
+- z09_4
+reprojection_px:
+- 3.39
+- 2.35
+- 0.99
+- 0.68
+- 0.73
+- 1.86
+- 2.49
+- 2.21
+- 3.08
+camera: Brio 105, 1280x720, DirectShow
+date: '2026-11-18'

@@ -1,0 +1,207 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,margin=20mm,bottom=24mm]{geometry}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array,booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+
+\definecolor{imp}{HTML}{257DE0}
+\definecolor{pos}{HTML}{F47230}
+
+\titleformat{\section}{\Large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{18pt}{6pt}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{12pt}{3pt}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.6em}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcommand{\figcap}[1]{\par\vspace{4pt}{\small\textbf{Figure.} #1\par}}
+\newcommand{\tabcap}[1]{{\small\textbf{Table.} #1\par}\vspace{4pt}}
+\newcommand{\fact}[2]{{\Large\bfseries\rule{0pt}{2.6ex}#1}\par\vspace{3pt}{\footnotesize\raggedright #2\par}}
+\newcommand{\dotmark}[1]{\textcolor{#1}{\rule[0.1ex]{0.9ex}{0.9ex}}\hspace{0.4em}}
+\newcommand{\impc}{\dotmark{imp}Impedance}
+\newcommand{\posc}{\dotmark{pos}Position}
+
+\begin{document}
+
+{\footnotesize\rmfamily\scshape Technical report \,$\cdot$\, contact-rich manipulation \,$\cdot$\, Franka FR3 in simulation \,$\cdot$\, December 2026}
+
+\vspace{6pt}
+{\huge\bfseries Peg-in-hole with Cartesian impedance control\par}
+\vspace{6pt}
+
+{\large A simulated Franka FR3 inserts a 20\,mm square peg into a hole whose position and yaw it knows only roughly. A torque-level impedance controller was compared with a stiff position controller on the same 150 randomized tasks. At 0.2\,mm clearance per side, impedance control succeeded in 84\,\% of trials and position control in 46\,\%. At 0.5 and 1.0\,mm both succeeded almost always, and position control was faster, but its median peak contact force was about 75\,\% higher. All results come from simulation.\par}
+
+\vspace{4pt}
+\noindent
+\setlength{\tabcolsep}{6pt}%
+\begin{tabular}{|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|L{\dimexpr0.25\linewidth-2\tabcolsep-1.25\arrayrulewidth}|}
+\hline
+\fact{42 vs 23 of 50}{Successful insertions at 0.2\,mm clearance, impedance vs position control ($p = 0.0002$).} &
+\fact{99 vs 98 of 100}{Successful insertions at 0.5 and 1.0\,mm together: no meaningful difference.} &
+\fact{26 vs 46\,N}{Median peak contact force at 0.5\,mm clearance, impedance vs position control.} &
+\fact{10.5 vs 6.1\,s}{Median insertion time at 0.5\,mm clearance: position control is faster.}\\[2pt]
+\hline
+\end{tabular}
+
+\section{Task and setup}
+
+The peg is 20\,$\times$\,20\,$\times$\,50\,mm and is mounted rigidly on the flange; the hole is 30\,mm deep. An episode counts as a success when the peg tip is at least 25\,mm deep within 60\,s. It ends as a failure if the filtered wrist force exceeds 60\,N.
+
+The robot is told the nominal hole pose. The true hole differs in every episode: up to $\pm$2\,mm in $x$ and in $y$, up to $\pm$2$^\circ$ in yaw, and $\pm$20\,\% in friction (nominal 0.4). The robot can use only its joint measurements and a wrist force/torque sensor.
+
+\begin{center}
+\includegraphics[width=0.485\linewidth]{figures/impedance_end.png}\hfill
+\includegraphics[width=0.485\linewidth]{figures/position_end.png}
+\end{center}
+\figcap{Final frames of one task (0.2\,mm clearance, seed 139). Left: impedance control has inserted the peg after 6.5\,s. Right: position control has been stopped at the 60\,N force limit. This task was chosen because it shows the difference; it is not an average case.}
+
+\section{Method}
+
+\subsection{\dotmark{imp}Impedance controller}
+
+The controller makes the peg tip behave like a spring and damper around its target pose $x_d$:
+\[
+\tau = J^\top\bigl(K\,(x_d - x) - D\,\dot x + f\bigr) + \tau_{\mathrm{bias}} + \tau_{\mathrm{null}},
+\qquad
+D_i = 2\zeta\sqrt{K_i\,m_i}.
+\]
+Here $J$ is the Jacobian of the peg tip, $K$ the diagonal stiffness, $f$ a commanded force, $\tau_{\mathrm{bias}}$ the gravity and Coriolis torques, and $\tau_{\mathrm{null}}$ a null-space term that keeps the elbow near its starting posture. The effective mass $m_i$ of the arm along each axis enters the damping, so that the damping ratio $\zeta = 1$ holds approximately in any posture. Torques are limited to the FR3 values (87 and 12\,Nm).
+
+\subsection{\dotmark{pos}Position controller (baseline)}
+
+Inverse kinematics and a stiff joint-space PD controller with gravity compensation follow the same reference. It cannot command a force, so it holds the peg reference 1\,mm below the measured surface.
+
+\subsection{Insertion strategy, shared by both}
+\begin{enumerate}
+\item \textbf{Approach} to 5\,mm above the nominal hole position.
+\item \textbf{Contact:} move down at 10\,mm/s until the wrist force exceeds 4\,N.
+\item \textbf{Search:} follow a spiral (pitch 0.5\,mm, radius up to 5\,mm) with a $\pm$2.5$^\circ$ yaw oscillation until the peg drops. The impedance controller presses with 8\,N.
+\item \textbf{Insert:} push down to full depth. The impedance controller pushes with 15\,N and lowers its lateral stiffness from 3000 to 300\,N/m, so that the walls can align the peg.
+\end{enumerate}
+
+\subsection{Evaluation}
+
+Both controllers faced the same 50 holes at each of three clearances: 300 episodes in total. Search settings and thresholds were tuned for both controllers on separate random holes, which were not used in the evaluation. Success rates are given with 95\,\% Wilson intervals; success on identical holes is compared with an exact McNemar test.
+
+\section{Results}
+
+\subsection{Success rate}
+
+\begin{center}
+\begin{tabular}{llrrrrl}
+\toprule
+Clearance & Controller & Success & 95\,\% interval & Time & Peak force & Failures\\
+\midrule
+0.2\,mm & \impc & 42/50 & 71--92\,\% & 24.0\,s & 31.4\,N & 7 hole not found, 1 time-out\\
+        & \posc & 23/50 & 33--60\,\% & 33.9\,s & 47.9\,N & 20 hole not found, 7 force limit\\
+\addlinespace
+0.5\,mm & \impc & 50/50 & 93--100\,\% & 10.5\,s & 26.2\,N & --\\
+        & \posc & 49/50 & 90--100\,\% & 6.1\,s & 45.6\,N & 1 force limit\\
+\addlinespace
+1.0\,mm & \impc & 50/50 & 93--100\,\% & 7.5\,s & 24.8\,N & --\\
+        & \posc & 49/50 & 90--100\,\% & 4.7\,s & 43.4\,N & 1 force limit\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{Results of all 300 episodes. Time is the median over successful episodes; peak force is the median over all episodes of the largest contact force.}
+
+\begin{itemize}
+\item \textbf{At 0.2\,mm, impedance control is clearly more reliable.} On 22 holes only impedance control succeeded, on 3 only position control did ($p = 0.0002$).
+\item \textbf{At 0.5 and 1.0\,mm there is no meaningful difference in success.} At each clearance, a single hole separates the two.
+\item \textbf{Position control is faster at the two larger clearances,} partly because its stiff vertical axis reaches the surface about 1.5\,s earlier. At 0.2\,mm, on the 20 holes that both solved, the median times are equal (33.7 and 34.3\,s).
+\end{itemize}
+
+\begin{center}
+\includegraphics[width=0.49\linewidth]{../results/figures/success_rate.png}\hfill
+\includegraphics[width=0.49\linewidth]{../results/figures/peak_force.png}
+\end{center}
+\figcap{Left: success rate with 95\,\% intervals. Right: peak contact force of every episode. Points at 0\,N are pegs that dropped straight into the hole without touching anything.}
+
+\subsection{Where the contact force arises}
+
+On the same hole, the peak force with position control was higher by a median of 17 to 19\,N, depending on clearance. Splitting the force by phase shows where this comes from:
+
+\begin{center}
+\begin{tabular}{llrrrr}
+\toprule
+Clearance & Controller & First contact & Search, mean & Search, 95th pct. & Insertion, peak\\
+\midrule
+0.2\,mm & \impc & 25.4\,N & 8.5\,N & 13.6\,N & 17.9\,N\\
+        & \posc & 45.4\,N & 13.8\,N & 21.3\,N & 11.0\,N\\
+\addlinespace
+0.5\,mm & \impc & 24.6\,N & 7.3\,N & 13.0\,N & 17.5\,N\\
+        & \posc & 45.2\,N & 13.4\,N & 20.2\,N & 12.0\,N\\
+\addlinespace
+1.0\,mm & \impc & 24.3\,N & 6.7\,N & 12.6\,N & 15.9\,N\\
+        & \posc & 44.0\,N & 13.2\,N & 20.1\,N & 6.4\,N\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{Contact force by phase, median over the episodes that reached the phase.}
+
+The largest difference arises at first contact, where the soft vertical spring absorbs the impact. The search force is also lower, but this partly reflects the chosen settings: 8\,N for impedance control, 1\,mm press depth for position control. During insertion the order reverses, because the impedance controller actively pushes with 15\,N while the position controller only follows its path. Its advantage is therefore a gentle first contact and a controlled search, not a lower force in every phase.
+
+\begin{center}
+\includegraphics[width=0.78\linewidth]{../results/figures/force_over_time.png}
+\end{center}
+\figcap{Filtered wrist force at 0.5\,mm clearance. For each controller, the episode closest to its median peak force is shown, so the two holes differ.}
+
+\subsection{What limits the success rate at 0.2\,mm}
+
+\begin{center}
+\begin{tabular}{lR{17mm}R{17mm}R{17mm}crr}
+\toprule
+ & \multicolumn{3}{c}{Distance from nominal position} & & \multicolumn{2}{c}{Yaw error}\\
+\cmidrule(lr){2-4}\cmidrule(lr){6-7}
+Controller & 0--1\,mm & 1--2\,mm & 2--3\,mm & & 0--1$^\circ$ & 1--2$^\circ$\\
+\midrule
+\impc & 9/9 & 22/26 & 11/15 & & 22/27 & 20/23\\
+\posc & 7/9 & 9/26 & 7/15 & & 16/27 & 7/23\\
+\bottomrule
+\end{tabular}
+\end{center}
+\tabcap{Successes at 0.2\,mm clearance by the size of the hole error. The groups are small, so only large differences are meaningful.}
+
+At this clearance the peg fits only if its yaw is within about 1.2$^\circ$ of the hole and its position within 0.2\,mm, both at the same moment. In 7 of the 8 failures of the impedance controller, the search did not find such a moment within 60\,s; in the eighth, time ran out when the peg was already 14\,mm deep. All 8 failures occurred on holes more than 1\,mm from the nominal position. Of its 42 successes, 17 came within 15\,s and 16 took longer than 30\,s. A faster or better-informed search is therefore the most promising improvement.
+
+\section{Two errors found along the way}
+
+\begin{itemize}
+\item \textbf{Contact chatter.} With the first, very stiff contact settings, the simulated contact was active in only about one of four time steps, with force spikes several times the pressing force. A gradual contact onset (\texttt{solimp} starting at 0.2 instead of 0.95) raised this to about 98\,\% during the impedance controller's search and kept the penetration below 0.09\,mm in all episodes.
+\item \textbf{An unfair baseline.} In a first full evaluation, position control failed in 13 of 50 episodes at the \emph{easiest} clearance. The cause was a detection threshold: the task registered a drop only after 1.2\,mm, but the position controller pressed only 1.0\,mm deep. The threshold was corrected and re-tuned for both controllers, the first results were discarded, and the evaluation was repeated on new holes. The baseline's success at 1.0\,mm rose from 37/50 to 49/50. A test now guards against this error.
+\end{itemize}
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Simulation only.} Absolute forces depend on the contact model and should be compared between the controllers, not transferred to hardware.
+\item \textbf{Ideal sensing.} The force sensor has no noise or drift, and the height of the hole is known.
+\item \textbf{Rigid peg mount.} There is no gripper, so the peg cannot slip.
+\item \textbf{One geometry.} Only a square peg with sharp edges was tested; a chamfer would make the task easier.
+\end{itemize}
+
+\section{Next steps}
+
+\begin{enumerate}
+\item Add sensor noise and a random hole height, then test on a real torque-controlled arm.
+\item Shorten the search at 0.2\,mm by estimating the contact state from the recorded joint and force signals; the logs of all episodes already contain the ground truth needed for training.
+\item Extend the skill to two arms, with the second arm holding the part.
+\end{enumerate}
+
+\section{Reproducibility}
+
+The evaluation ran in 2.2 minutes on 16 CPU cores with MuJoCo 4.2.0 and a 1\,ms time step. Every episode is determined by its seed (evaluation: 100--149, tuning: 1000--1023). \texttt{scripts/evaluate.py} reproduces the episodes, \texttt{scripts/make\_plots.py} the plots, and \texttt{scripts/analyze.py} the paired and per-phase statistics.
+
+\end{document}

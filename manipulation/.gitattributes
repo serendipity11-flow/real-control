@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.obj -text
+*.stl binary
+*.png binary
+*.pdf binary
+*.mp4 binary
