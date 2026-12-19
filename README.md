@@ -66,7 +66,7 @@ control in 23. See [`manipulation/README.md`](manipulation/README.md) and the
 - A small digital block (`gcd`) goes from Verilog to a routed layout with OpenROAD-flow-scripts, 35 times, over clock period × core utilization.
 - A Gaussian-process surrogate predicts slack, area and power, checked for calibration.
 - Constrained Bayesian optimization finds the best feasible setting in a median of 14 tool runs, against 20 for random search.
-- The best layout (2.8 ns, 60 %) passes logic equivalence, timing, DRC and LVS with the open tools.
+- The best layout (2.8 ns, 60 %) passes logic equivalence, timing, DRC and LVS with the open tools, and computes correctly in gate-level simulation, also with the real gate delays from an SDF file.
 
 See [`chip_design/README.md`](chip_design/README.md), which also explains how to tell whether a chip design is good.
 

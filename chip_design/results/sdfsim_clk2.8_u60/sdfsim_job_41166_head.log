@@ -1,0 +1,6 @@
+job=41166 clk=2.8 util=60 n=2000 n_sweep=300 periods=[2.8 2.7 2.6 2.5 2.45 2.4 2.35 2.3 2.25 2.2 2.1 2.0 1.8 1.6]
+worst slack max 0.051
+worst slack min 0.558
+SDF: 690 cells, 852 IOPATH, 801 INTERCONNECT, 268 timing checks
+43 cell types, 124 module paths -> /work/runs/sdfsim/clk2.8_u60/cells_timing.v
+renamed 35 escaped instances in the netlist, 35 in the SDF; 0 edge IOPATHs rewritten; 3560 delay triplets, 0 with empty typical, largest min/max spread 0.0565 ns, all set to max; 801 INTERCONNECT entries (skipped by Icarus), largest 0.0066 ns

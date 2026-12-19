@@ -15,6 +15,8 @@ An open-source chip design flow, run end to end and then used as a data source f
 | `slurm/sweep.sbatch` | Runs the grid inside that image, 8 runs in parallel with 2 cores each, then collects the results. It resumes when resubmitted |
 | `slurm/signoff.sbatch` | Reruns one setting with logic-equivalence checks on, then KLayout DRC (default deck and with transistor-level rules) and LVS |
 | `sim/tb_gcd.v`, `sim/gl_model.ys` | Self-checking testbench, and the Yosys script that turns a sky130 gate netlist into plain Verilog using the cell functions in the Liberty file |
+| `sim/write_sdf.tcl`, `sim/lib2verilog.py`, `sim/prep_sdf.py` | Write the SDF delay file with OpenSTA; generate cell models with timing paths from the Liberty file; adapt SDF and netlist to what Icarus Verilog 12 can annotate |
+| `slurm/sdfsim.sbatch`, `analysis/plot_sdf_sweep.py` | Timing simulation with SDF delays at the sign-off clock and a sweep of faster clocks; plot of the sweep |
 | `slurm/build_sim_image.sbatch`, `slurm/gatesim.sbatch` | Builds an Icarus Verilog image; runs the testbench on the RTL, the synthesized netlist and the final netlist of one sign-off run and compares them |
 | `analysis/plot_layout.py` | Renders a GDS layout to PNG (whole die and a zoom) with a small built-in GDS reader |
 | `scripts/run_one.sh` | Runs one ORFS run. It copies the stock gcd `config.mk` and `constraint.sdc` and changes only the clock period and the utilization. It sets a separate `WORK_HOME` for each run |
@@ -32,6 +34,7 @@ sbatch slurm/sweep.sbatch                           # full 35-run grid
 CLK=2.8 UTIL=60 sbatch slurm/signoff.sbatch         # sign-off checks for one setting
 sbatch slurm/build_sim_image.sbatch                 # once: Icarus Verilog image
 CLK=2.8 UTIL=60 sbatch slurm/gatesim.sbatch         # gate-level simulation of that run
+CLK=2.8 UTIL=60 sbatch slurm/sdfsim.sbatch          # timing simulation with SDF delays
 ```
 
 The analysis needs numpy, scipy, pandas, matplotlib, scikit-learn and Pillow, and runs on a laptop:
@@ -84,7 +87,8 @@ The gain is real but modest on a 35-point grid with two inputs. The optimum lies
 | Design rules, metal stack (ORFS default deck, `FEOL = False`) | KLayout, sky130hd Python deck | 0 violations |
 | Design rules including transistor level (same deck with `FEOL = True`) | KLayout | 0 violations, 103 s |
 | Layout vs. schematic | KLayout LVS | "Netlists match" |
-| Gate-level simulation: RTL, synthesized and final netlist, same testbench | Icarus Verilog 12 (job 40836) | All 2017 transactions correct, logs identical cycle by cycle |
+| Gate-level simulation: RTL, synthesized and final netlist, same testbench | Icarus Verilog 12 (job 41159) | All 2017 transactions correct, logs identical cycle by cycle |
+| Timing simulation: final netlist with SDF delays at 2.8 ns | Icarus Verilog 12 (job 41166) | All 2017 transactions correct, log identical to the RTL; fails from 2.30 ns down |
 | IR drop on the power grid | OpenROAD | at most 261 µV of 1.8 V |
 
 The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_final.gds`, the job logs with the equivalence, DRC and LVS output, the DRC result databases (`*.lyrdb`, which open in KLayout's marker browser) and the final timing report `6_finish.rpt`. ORFS's own images of this chip (all layers, placement, routing, clock tree, congestion, IR drop, worst path) are in [results/orfs_images_clk2.8_u60/](results/orfs_images_clk2.8_u60/); the render made here is [results/layout_clk2.8_u60.png](results/layout_clk2.8_u60.png).
@@ -92,7 +96,7 @@ The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_fin
 This is clean as far as the open flow can check. It is still not a tape-out claim:
 - Timing was checked at one corner only, the default typical corner of the sky130hd platform. Real sign-off adds slow and fast corners, which matters for automotive's −40 to 150 °C range.
 - The KLayout deck is ORFS's own, not the foundry's Magic or Calibre deck.
-- Simulation was zero-delay, with cell models made from the Liberty file; there was no simulation with back-annotated delays (SDF) and no coverage measurement.
+- Simulation used cell models made from the Liberty file. The timing simulation skips wire delays (at most 6.6 ps here) and setup and hold checks, which Icarus does not support. Coverage was not measured.
 - The stock gcd config uses a timing-repair policy that the tool itself flags as "experimental, do not use for production".
 
 ## How to tell whether a chip design is good
@@ -106,7 +110,7 @@ Two separate questions: is it **correct**, meaning it will work as manufactured,
 | Does the logic do what the spec says? | Simulation with a self-checking testbench, coverage, formal properties on the RTL | Simulated against a reference model: 2017 transactions, 0 errors. No coverage measurement or formal properties |
 | Do the gates behave like the RTL? | Gate-level simulation of the netlists with the same testbench | Synthesized and final netlists match the RTL cycle by cycle |
 | Did synthesis and layout keep that logic? | Logic-equivalence check (LEC) of each netlist against the previous one | Passed |
-| Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner | Passed at the typical corner only |
+| Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner; timing simulation with SDF delays as a cross-check | STA passed at the typical corner only; timing simulation passes at 2.8 ns |
 | Are signals electrically sound? | Max slew, capacitance and fanout; IR drop; electromigration | First three and IR drop passed; electromigration not checked |
 | Can the foundry build it? | DRC against the foundry's rule deck, antenna rules | Passed with ORFS's KLayout deck |
 | Is the layout the circuit we meant? | LVS: the netlist extracted from the layout vs. the design netlist | Passed |
@@ -123,21 +127,49 @@ To check it yourself:
 - Open the GDS in KLayout together with the `.lyrdb` files to see any DRC markers.
 - Look at the congestion, IR-drop and worst-path images.
 
-**Gate-level simulation** (job 40836, `slurm/gatesim.sbatch`). One self-checking testbench, [sim/tb_gcd.v](sim/tb_gcd.v), drives three versions of the design: the original RTL, the netlist after synthesis (561 cells) and the final routed netlist of the 2.8 ns chip (346 cells). It sends 2017 requests:
+**Gate-level simulation** (job 41159, `slurm/gatesim.sbatch`). One self-checking testbench, [sim/tb_gcd.v](sim/tb_gcd.v), drives three versions of the design: the original RTL, the netlist after synthesis (561 cells) and the final routed netlist of the 2.8 ns chip (346 cells). It sends 2017 requests:
 - 16 corner cases: zeros, equal operands, 65535 with 1, and both orders of each pair;
 - 2000 random pairs of random bit width;
 - a reset in the middle of a calculation.
 
-The response side applies random backpressure, ready 3 cycles in 4. A reference model checks every result, and an X on the output counts as an error.
+The response side applies random backpressure, ready 3 cycles in 4. A reference model checks every result, and an X on the output counts as an error. Inputs change and outputs are sampled at the times the design's timing constraints assume: 0.29 ns clock latency plus an input or output delay of 20 % of the period.
 
 | Version | Result | Simulation time |
 | --- | --- | --- |
-| RTL | PASS, 0 errors | 9.7 s |
-| Synthesized netlist | PASS, 0 errors | 32 s |
-| Final routed netlist | PASS, 0 errors | 41 s |
+| RTL | PASS, 0 errors | 14 s |
+| Synthesized netlist | PASS, 0 errors | 36 s |
+| Final routed netlist | PASS, 0 errors | 46 s |
 
 All three logs list each transaction's operands, result and latency in cycles: 2.1 million cycles in all, up to 65,539 for gcd(65535, 1). The three logs are identical (same MD5), so the gates match the RTL cycle by cycle, not only in their results. Logs are in [results/gatesim_clk2.8_u60/](results/gatesim_clk2.8_u60/).
 
-The simulation is zero-delay. Gate behaviour comes from the cell functions in the sky130 Liberty file, which Yosys turns into plain Verilog (`sim/gl_model.ys`), not from the foundry's own Verilog models. Every cell of both netlists got a model: none was left over to delete. Timing is covered by static timing analysis, not by a simulation with back-annotated delays (SDF).
+The simulation is zero-delay. Gate behaviour comes from the cell functions in the sky130 Liberty file, which Yosys turns into plain Verilog (`sim/gl_model.ys`), not from the foundry's own Verilog models. Every cell of both netlists got a model: none was left over to delete. The next paragraph adds the delays.
+
+**Timing simulation with SDF delays** (job 41166, `slurm/sdfsim.sbatch`). The zero-delay simulation above cannot catch a signal that arrives too late, because every gate switches instantly. Here each gate takes its real time:
+- OpenSTA writes an SDF file with a delay for every cell arc (852 entries) and wire (801 entries). It is computed from the final layout, its extracted parasitics and the typical sky130 corner, the same inputs as the sign-off timing report.
+- [sim/lib2verilog.py](sim/lib2verilog.py) generates a Verilog model for each of the 43 cell types used, with one timing path per Liberty timing arc (124 paths) for the delays to attach to.
+- Icarus Verilog reads the SDF with `$sdf_annotate`.
+
+| Clock period | Gates with SDF delays | Gates with zero delay |
+| --- | --- | --- |
+| 2.8 ns (sign-off) | PASS: all 2017 transactions, log identical to the RTL | PASS, identical |
+| 2.7 to 2.35 ns | PASS (317 transactions each) | |
+| 2.30 ns | FAIL, wrong results: gcd(1490, 8469) gives 9 instead of 1 | |
+| 2.25 ns and faster | FAIL, the controller loses its state and hangs | |
+| 1.6 ns | FAIL | PASS |
+
+![SDF sweep](results/sdf_sweep.png)
+
+Reading the sweep:
+- **Delays were annotated.** The zero-delay gates pass even at 1.6 ns; the annotated gates fail.
+- **Two failure modes.** At 2.30 ns the long carry chain of the subtractor stops settling in time, so a register stores a wrong value. At 2.25 ns and faster the controller fails too: the state machine ends up in a state it never leaves.
+- **Simulation fails only at a faster clock than STA's limit**, which is the expected direction. STA allows 2.75 ns (2.8 ns minus 0.051 ns of slack), and simulation breaks between 2.35 and 2.30 ns. About 0.27 ns of the gap is the flip-flops' setup time, which STA charges and Icarus does not check (dashed line in the plot). The rest most likely comes from the data: STA assumes the worst-case path switches, while random operands rarely make the whole carry chain switch at once. That is why STA, not simulation, signs off timing. Simulation cross-checks it, and catches what STA cannot see, such as wrong constraints or reset problems.
+
+Getting Icarus Verilog 12 to apply the delays took four fixes, each found with a one-cell test (all in `sim/prep_sdf.py`):
+- OpenSTA by default writes `(min::max)` with the typical value empty. Icarus uses the typical value, so empty means no delay at all, silently. The fix is `write_sdf -include_typ`.
+- That typical value is the midpoint of min and max where they differ by up to 0.057 ns. STA's setup check uses max, so every triplet is set to its max.
+- Escaped instance names such as `\dpath.a_reg.out[0]$_DFFE_PP_` (the 35 flip-flops) are read as a hierarchy path and skipped. They are renamed in both the netlist and the SDF.
+- Wire delays (`INTERCONNECT`) are not supported by Icarus 12. They are skipped; the largest is 6.6 ps.
+
+After these fixes `-sdf-verbose` reports no warnings other than the 801 skipped wire delays. Files are in [results/sdfsim_clk2.8_u60/](results/sdfsim_clk2.8_u60/): the SDF as written and as simulated, the timing report with the critical path, the generated cell models, and the logs.
 
 **Limits.** This is one tiny design, one PDK and two settings, and every number comes from a single run per setting. Only one setting was rerun (the sign-off run), and it matched exactly; run-to-run variation was not measured more widely. Transfer to other designs, which the Huang et al. survey names as the open problem, is not tested here.
