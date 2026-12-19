@@ -1,0 +1,14 @@
+# Turn a sky130hd gate-level netlist into plain Verilog that any simulator can run.
+# The cell behaviour comes from the "function" and "ff" groups of the sky130 Liberty file
+# (typical corner), so no foundry Verilog models are needed. Cells with no logic function
+# (tap, fill, decap, antenna diode) stay black boxes after flatten and are deleted.
+# slurm/gatesim.sbatch fills in @LIB@, @NETLIST@ and @OUT@ and runs it with `yosys -s`.
+read_liberty -ignore_miss_func @LIB@
+read_verilog @NETLIST@
+hierarchy -top gcd
+flatten
+select -count t:sky130_fd_sc_hd__*
+delete t:sky130_fd_sc_hd__*
+opt_clean
+stat
+write_verilog -noattr @OUT@

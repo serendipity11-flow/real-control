@@ -1,0 +1,36 @@
+job=40836 host=<node> run=runs/signoff/clk2.8_u60 n=2000 seed=1 sim_image=~/containers/iverilog-20261219.sqsh
+== 1_2_yosys.v -> gl_synth.v: cells in the netlist, and what is left after flatten
+561
+cells left without a logic model after flatten (deleted; should be physical-only cells or none):
+0 objects.
+primitive cells after flatten:
+     1254 cells
+== 6_final.v -> gl_final.v: cells in the netlist, and what is left after flatten
+346
+cells left without a logic model after flatten (deleted; should be physical-only cells or none):
+0 objects.
+primitive cells after flatten:
+     1695 cells
+Icarus Verilog version 12.0 (stable) ()
+== simulate rtl_gcd
+PASS: 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+/work/sim/tb_gcd.v:99: $finish called at 21110860000 (1ps)
+real	0m9.663s
+== simulate gl_synth
+PASS: 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+/work/sim/tb_gcd.v:99: $finish called at 21110860000 (1ps)
+real	0m32.372s
+== simulate gl_final
+PASS: 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+/work/sim/tb_gcd.v:99: $finish called at 21110860000 (1ps)
+real	0m41.486s
+== compare logs (index a b result cycles)
+  2017 rtl_gcd.log
+  2017 gl_synth.log
+  2017 gl_final.log
+  6051 total
+gl_synth: identical to RTL, cycle by cycle
+gl_final: identical to RTL, cycle by cycle
+321d61cd8cfd0c11515d95b9fe810f19  rtl_gcd.log
+321d61cd8cfd0c11515d95b9fe810f19  gl_synth.log
+321d61cd8cfd0c11515d95b9fe810f19  gl_final.log

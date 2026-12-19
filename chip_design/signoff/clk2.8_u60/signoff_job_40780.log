@@ -1,0 +1,56 @@
+job=40780 host=<node> image=~/containers/orfs-26Q4-797-g307a24571.sqsh clk=2.8 util=60
+skip clk2.8_u60 (done)
+{
+ "name": "clk2.8_u60",
+ "clock_ns": 2.8,
+ "core_util_pct": 60.0,
+ "exit_code": 0,
+ "timed_out": false,
+ "wall_s": 58.08720135688782
+}=== LEC lines from the flow log
+146:3.17.10. Executing MEMORY_COLLECT pass (generating $mem cells).
+148:4. Executing MEMORY_COLLECT pass (generating $mem cells).
+155:7.1. Executing WRAPCELL pass. (wrap selected cells)
+174:8.1. Executing WRAPCELL pass. (wrap selected cells)
+385:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1025:[INFO DPL-0320] Collected 102 fixed cells.
+1026:[INFO DPL-0318] Collected 337 single height cells.
+1027:[INFO DPL-0321] Collected 0 wide cells.
+1167:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1182:Repair timing output passed lec test
+1415:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1835:Global output passed lec test
+1940:4_rsz_lec                            0        0     0.97       22 N/A
+1950:6_final_lec            .v            0        0     1.00       22 4c05854b35
+=== make drc
+rc=0
+make: Entering directory '/OpenROAD-flow-scripts/flow'
+make: Leaving directory '/OpenROAD-flow-scripts/flow'
+
+real	0m0.162s
+user	0m0.111s
+sys	0m0.048s
+=== make lvs
+rc=0
+make: Entering directory '/OpenROAD-flow-scripts/flow'
+make: Leaving directory '/OpenROAD-flow-scripts/flow'
+
+real	0m0.157s
+user	0m0.110s
+sys	0m0.047s
+=== DRC with FEOL rules
+rc=0
+Reading /work/runs/signoff/clk2.8_u60/work/results/sky130hd/gcd/base/6_final.gds ..
+    0.0s DRC section
+    0.0s FEOL section
+  100.2s BEOL section
+  102.5s FEOL section
+  102.8s OFFGRID-ANGLES section
+  102.9s Writing report database: /work/runs/signoff/clk2.8_u60/drc_feol.lyrdb ..
+  102.9s Total violations: 0
+
+real	1m43.087s
+user	1m45.046s
+sys	0m0.225s
+violations by rule: none
+1 runs, 1 completed -> /work/results/signoff.csv

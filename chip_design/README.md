@@ -14,6 +14,8 @@ An open-source chip design flow, run end to end and then used as a data source f
 | `slurm/import_image.sbatch` | Imports the pinned Docker image `openroad/orfs:26Q4-797-g307a24571` (18 Dec 2026) to `~/containers/orfs-<tag>.sqsh` with enroot and prints the tool versions |
 | `slurm/sweep.sbatch` | Runs the grid inside that image, 8 runs in parallel with 2 cores each, then collects the results. It resumes when resubmitted |
 | `slurm/signoff.sbatch` | Reruns one setting with logic-equivalence checks on, then KLayout DRC (default deck and with transistor-level rules) and LVS |
+| `sim/tb_gcd.v`, `sim/gl_model.ys` | Self-checking testbench, and the Yosys script that turns a sky130 gate netlist into plain Verilog using the cell functions in the Liberty file |
+| `slurm/build_sim_image.sbatch`, `slurm/gatesim.sbatch` | Builds an Icarus Verilog image; runs the testbench on the RTL, the synthesized netlist and the final netlist of one sign-off run and compares them |
 | `analysis/plot_layout.py` | Renders a GDS layout to PNG (whole die and a zoom) with a small built-in GDS reader |
 | `scripts/run_one.sh` | Runs one ORFS run. It copies the stock gcd `config.mk` and `constraint.sdc` and changes only the clock period and the utilization. It sets a separate `WORK_HOME` for each run |
 | `scripts/collect.py` | Turns the metrics JSON and logs from each run into `results/gcd_sweep.csv`, and saves all metrics to `results/gcd_sweep_all.json` |
@@ -28,6 +30,8 @@ sbatch slurm/import_image.sbatch                    # once, about 1.8 GB downloa
 CLOCKS="1.1" UTILS="38" sbatch slurm/sweep.sbatch   # smoke test: stock gcd settings
 sbatch slurm/sweep.sbatch                           # full 35-run grid
 CLK=2.8 UTIL=60 sbatch slurm/signoff.sbatch         # sign-off checks for one setting
+sbatch slurm/build_sim_image.sbatch                 # once: Icarus Verilog image
+CLK=2.8 UTIL=60 sbatch slurm/gatesim.sbatch         # gate-level simulation of that run
 ```
 
 The analysis needs numpy, scipy, pandas, matplotlib, scikit-learn and Pillow, and runs on a laptop:
@@ -80,6 +84,7 @@ The gain is real but modest on a 35-point grid with two inputs. The optimum lies
 | Design rules, metal stack (ORFS default deck, `FEOL = False`) | KLayout, sky130hd Python deck | 0 violations |
 | Design rules including transistor level (same deck with `FEOL = True`) | KLayout | 0 violations, 103 s |
 | Layout vs. schematic | KLayout LVS | "Netlists match" |
+| Gate-level simulation: RTL, synthesized and final netlist, same testbench | Icarus Verilog 12 (job 40836) | All 2017 transactions correct, logs identical cycle by cycle |
 | IR drop on the power grid | OpenROAD | at most 261 µV of 1.8 V |
 
 The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_final.gds`, the job logs with the equivalence, DRC and LVS output, the DRC result databases (`*.lyrdb`, which open in KLayout's marker browser) and the final timing report `6_finish.rpt`. ORFS's own images of this chip (all layers, placement, routing, clock tree, congestion, IR drop, worst path) are in [results/orfs_images_clk2.8_u60/](results/orfs_images_clk2.8_u60/); the render made here is [results/layout_clk2.8_u60.png](results/layout_clk2.8_u60.png).
@@ -87,7 +92,7 @@ The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_fin
 This is clean as far as the open flow can check. It is still not a tape-out claim:
 - Timing was checked at one corner only, the default typical corner of the sky130hd platform. Real sign-off adds slow and fast corners, which matters for automotive's −40 to 150 °C range.
 - The KLayout deck is ORFS's own, not the foundry's Magic or Calibre deck.
-- The RTL was not simulated.
+- Simulation was zero-delay, with cell models made from the Liberty file; there was no simulation with back-annotated delays (SDF) and no coverage measurement.
 - The stock gcd config uses a timing-repair policy that the tool itself flags as "experimental, do not use for production".
 
 ## How to tell whether a chip design is good
@@ -98,7 +103,8 @@ Two separate questions: is it **correct**, meaning it will work as manufactured,
 
 | Question | Check | Here |
 | --- | --- | --- |
-| Does the logic do what the spec says? | Simulation with a testbench, coverage, formal properties on the RTL | Not done: the RTL is ORFS's example and was not simulated here |
+| Does the logic do what the spec says? | Simulation with a self-checking testbench, coverage, formal properties on the RTL | Simulated against a reference model: 2017 transactions, 0 errors. No coverage measurement or formal properties |
+| Do the gates behave like the RTL? | Gate-level simulation of the netlists with the same testbench | Synthesized and final netlists match the RTL cycle by cycle |
 | Did synthesis and layout keep that logic? | Logic-equivalence check (LEC) of each netlist against the previous one | Passed |
 | Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner | Passed at the typical corner only |
 | Are signals electrically sound? | Max slew, capacitance and fanout; IR drop; electromigration | First three and IR drop passed; electromigration not checked |
@@ -116,5 +122,22 @@ To check it yourself:
 - Grep the job logs for `passed lec test`, `Total violations` and `Netlists match`.
 - Open the GDS in KLayout together with the `.lyrdb` files to see any DRC markers.
 - Look at the congestion, IR-drop and worst-path images.
+
+**Gate-level simulation** (job 40836, `slurm/gatesim.sbatch`). One self-checking testbench, [sim/tb_gcd.v](sim/tb_gcd.v), drives three versions of the design: the original RTL, the netlist after synthesis (561 cells) and the final routed netlist of the 2.8 ns chip (346 cells). It sends 2017 requests:
+- 16 corner cases: zeros, equal operands, 65535 with 1, and both orders of each pair;
+- 2000 random pairs of random bit width;
+- a reset in the middle of a calculation.
+
+The response side applies random backpressure, ready 3 cycles in 4. A reference model checks every result, and an X on the output counts as an error.
+
+| Version | Result | Simulation time |
+| --- | --- | --- |
+| RTL | PASS, 0 errors | 9.7 s |
+| Synthesized netlist | PASS, 0 errors | 32 s |
+| Final routed netlist | PASS, 0 errors | 41 s |
+
+All three logs list each transaction's operands, result and latency in cycles: 2.1 million cycles in all, up to 65,539 for gcd(65535, 1). The three logs are identical (same MD5), so the gates match the RTL cycle by cycle, not only in their results. Logs are in [results/gatesim_clk2.8_u60/](results/gatesim_clk2.8_u60/).
+
+The simulation is zero-delay. Gate behaviour comes from the cell functions in the sky130 Liberty file, which Yosys turns into plain Verilog (`sim/gl_model.ys`), not from the foundry's own Verilog models. Every cell of both netlists got a model: none was left over to delete. Timing is covered by static timing analysis, not by a simulation with back-annotated delays (SDF).
 
 **Limits.** This is one tiny design, one PDK and two settings, and every number comes from a single run per setting. Only one setting was rerun (the sign-off run), and it matched exactly; run-to-run variation was not measured more widely. Transfer to other designs, which the Huang et al. survey names as the open problem, is not tested here.

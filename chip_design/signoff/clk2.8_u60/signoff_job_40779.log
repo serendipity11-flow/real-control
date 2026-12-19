@@ -1,0 +1,59 @@
+job=40779 host=<node> image=~/containers/orfs-26Q4-797-g307a24571.sqsh clk=2.8 util=60
+clk2.8_u60 rc=0 wall=58.1s
+{
+ "name": "clk2.8_u60",
+ "clock_ns": 2.8,
+ "core_util_pct": 60.0,
+ "exit_code": 0,
+ "timed_out": false,
+ "wall_s": 58.08720135688782
+}=== LEC lines from the flow log
+146:3.17.10. Executing MEMORY_COLLECT pass (generating $mem cells).
+148:4. Executing MEMORY_COLLECT pass (generating $mem cells).
+155:7.1. Executing WRAPCELL pass. (wrap selected cells)
+174:8.1. Executing WRAPCELL pass. (wrap selected cells)
+385:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1025:[INFO DPL-0320] Collected 102 fixed cells.
+1026:[INFO DPL-0318] Collected 337 single height cells.
+1027:[INFO DPL-0321] Collected 0 wide cells.
+1167:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1182:Repair timing output passed lec test
+1415:[WARNING RSZ-2024] Experimental repair setup policy 'SetupParallelEvalPolicy' selected. Do not use this for production.
+1835:Global output passed lec test
+1940:4_rsz_lec                            0        0     0.97       22 N/A
+1950:6_final_lec            .v            0        0     1.00       22 4c05854b35
+=== make drc
+rc=0
+         /opt/orfs-python/bin/python3 /OpenROAD-flow-scripts/flow/util/klayout_drc.py --deck=/OpenROAD-flow-scripts/flow/platforms/sky130hd/drc/sky130hd_drc.py --in-gds=/work/runs/signoff/clk2.8_u60/work/results/sky130hd/gcd/base/6_final.gds --report-file=/work/runs/signoff/clk2.8_u60/work/reports/sky130hd/gcd/base/6_drc.lyrdb
+Reading /work/runs/signoff/clk2.8_u60/work/results/sky130hd/gcd/base/6_final.gds ..
+    0.0s DRC section
+    0.0s BEOL section
+    2.3s OFFGRID-ANGLES section
+    2.3s Writing report database: /work/runs/signoff/clk2.8_u60/work/reports/sky130hd/gcd/base/6_drc.lyrdb ..
+    2.3s Total violations: 0
+Elapsed time: 0:02.53[h:]min:sec. CPU time: user 4.07 sys 0.12 (165%). Peak memory: 127192KB.
+# Hacky way of getting DRV count (don't error on no matches)
+grep -c "<value>" /work/runs/signoff/clk2.8_u60/work/reports/sky130hd/gcd/base/6_drc.lyrdb > /work/runs/signoff/clk2.8_u60/work/reports/sky130hd/gcd/base/6_drc_count.rpt || [[ $? == 1 ]]
+make: Leaving directory '/OpenROAD-flow-scripts/flow'
+
+real	0m2.763s
+user	0m4.211s
+sys	0m0.201s
+=== make lvs
+rc=0
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XNOR2_2
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XNOR2_4
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XNOR3_4
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XOR2_2
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XOR2_4
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XOR3_2
+    0.6s Flatten schematic circuit (no layout): SKY130_FD_SC_HD__XOR3_4
+    0.6s Writing LVS database: /work/runs/signoff/clk2.8_u60/work/results/sky130hd/gcd/base/6_lvs.lvsdb ..
+INFO : Congratulations! Netlists match.
+Elapsed time: 0:00.81[h:]min:sec. CPU time: user 0.77 sys 0.07 (102%). Peak memory: 108332KB.
+make: Leaving directory '/OpenROAD-flow-scripts/flow'
+
+real	0m1.498s
+user	0m1.280s
+sys	0m0.225s
+1 runs, 1 completed -> /work/results/signoff.csv

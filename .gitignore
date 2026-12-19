@@ -21,3 +21,6 @@ manipulation/results/*
 !manipulation/results/episodes.csv
 !manipulation/results/figures/
 !manipulation/results/videos/
+
+# chip_design: the tool and job logs are the evidence for the README claims
+!chip_design/**/*.log
