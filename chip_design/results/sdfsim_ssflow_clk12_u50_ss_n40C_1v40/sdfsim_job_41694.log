@@ -1,0 +1,56 @@
+job=41694 clk=12 util=50 corner=ss_n40C_1v40 delay=max sim_clk=12 n=2000 n_sweep=300 periods=[14 13 12 11.5 11 10.5 10 9.5 9 8 7] sta_periods=[10 10.5 11 11.5 11.8 11.9 12 12.5 13 14]
+library ("sky130_fd_sc_hd__ss_n40C_1v40") {
+        voltage : 1.4000000000;
+        temperature : -40.000000000;
+worst slack max 0.079
+worst slack min 1.902
+Startpoint: dpath.a_reg.out[9]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by core_clock)
+SDF: 746 cells, 880 IOPATH, 829 INTERCONNECT, 268 timing checks
+50 cell types, 140 module paths -> /work/runs/sdfsim_ss/clk12_u50_ss_n40C_1v40/cells_timing.v
+renamed 35 escaped instances in the netlist, 35 in the SDF; 0 edge IOPATHs rewritten; 3672 delay triplets, 0 with empty typical, largest min/max spread 0.9997 ns, all set to max; 829 INTERCONNECT entries (skipped by Icarus), largest 0.0103 ns
+== STA at each clock period (constraint.sdc with only the period changed)
+period_ns setup_wns_ns hold_wns_ns
+10 -1.7755 1.9019
+10.5 -1.2755 1.9019
+11 -0.7755 1.9019
+11.5 -0.3208 1.9019
+11.8 -0.0808 1.9019
+11.9 -0.0008 1.9019
+12 0.0792 1.9019
+12.5 0.4792 1.9019
+13 0.8792 1.9019
+14 1.6792 1.9019
+shortest period passing STA in the list: 12
+Icarus Verilog version 12.0 (stable) ()
+== references and the full SDF test at 12 ns
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+real	1m40.983s
+SDF annotation warnings by kind (INTERCONNECT is expected; anything else means delays were lost):
+    829 SDF WARNING: INTERCONNECT not supported.
+warnings other than INTERCONNECT: 0
+zero at 12 ns: log identical to RTL
+sdf at 12 ns: log identical to RTL
+== clock sweep, 300 random tests each, stop after 10 errors
+SDF      14 ns: PASS: period 14.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF      13 ns: PASS: period 13.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF      12 ns: PASS: period 12.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF    11.5 ns: PASS: period 11.50 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF      11 ns: PASS: period 11.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF    10.5 ns: PASS: period 10.50 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF      10 ns: PASS: period 10.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     9.5 ns: FAIL: period 9.50 ns, stopped after 2 errors in 5 transactions
+                 TIMEOUT test 3: gcd(1, 1)
+                 TIMEOUT test 4: req_rdy never came (state lost)
+SDF       9 ns: FAIL: period 9.00 ns, stopped after 2 errors in 8 transactions
+                 TIMEOUT test 6: gcd(17, 13)
+                 TIMEOUT test 7: req_rdy never came (state lost)
+SDF       8 ns: FAIL: period 8.00 ns, stopped after 3 errors in 5 transactions
+                 MISMATCH test 1: gcd(0, 5) = 5, got 0000
+                 TIMEOUT test 3: gcd(1, 1)
+SDF       7 ns: FAIL: period 7.00 ns, stopped after 2 errors in 3 transactions
+                 TIMEOUT test 1: gcd(0, 5)
+                 TIMEOUT test 2: req_rdy never came (state lost)
+zero      7 ns: PASS: period 7.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles

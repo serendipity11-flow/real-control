@@ -1,0 +1,38 @@
+job=41696 clk=12 util=50 corner=ff_n40C_1v95 delay=min sim_clk=12 n=2000 n_sweep=300 periods=[12 2.8 2.0 1.6] sta_periods=[1.5 1.8 2.0 2.2 2.5 3 12]
+library ("sky130_fd_sc_hd__ff_n40C_1v95") {
+        voltage : 1.9500000000;
+        temperature : -40.000000000;
+worst slack max 8.300
+worst slack min 0.347
+Startpoint: req_msg[5] (input port clocked by vclk_core_clock)
+Endpoint: dpath.b_reg.out[5]$_DFFE_PP_
+SDF: 746 cells, 880 IOPATH, 829 INTERCONNECT, 268 timing checks
+50 cell types, 140 module paths -> /work/runs/sdfsim_ss/clk12_u50_ff_n40C_1v95_min/cells_timing.v
+renamed 35 escaped instances in the netlist, 35 in the SDF; 0 edge IOPATHs rewritten; 3680 delay triplets, 0 with empty typical, largest min/max spread 0.0266 ns, all set to min; 829 INTERCONNECT entries (skipped by Icarus), largest 0.0113 ns
+== STA at each clock period (constraint.sdc with only the period changed)
+period_ns setup_wns_ns hold_wns_ns
+1.5 -0.2157 0.3473
+1.8 0.0843 0.3473
+2.0 0.2843 0.3473
+2.2 0.4596 0.3473
+2.5 0.6996 0.3473
+3 1.0996 0.3473
+12 8.2996 0.3473
+shortest period passing STA in the list: 1.8
+Icarus Verilog version 12.0 (stable) ()
+== references and the full SDF test at 12 ns
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 12.00 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+real	1m37.758s
+SDF annotation warnings by kind (INTERCONNECT is expected; anything else means delays were lost):
+    829 SDF WARNING: INTERCONNECT not supported.
+warnings other than INTERCONNECT: 0
+zero at 12 ns: log identical to RTL
+sdf at 12 ns: log identical to RTL
+== clock sweep, 300 random tests each, stop after 10 errors
+SDF      12 ns: PASS: period 12.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     2.8 ns: PASS: period 2.80 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     2.0 ns: PASS: period 2.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     1.6 ns: PASS: period 1.60 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+zero    1.6 ns: PASS: period 1.60 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles

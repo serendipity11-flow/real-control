@@ -21,6 +21,7 @@
 #   CORNER=ss_n40C_1v40 SIM_CLK=auto PERIODS="..." STA_PERIODS="..." sbatch slurm/sdfsim.sbatch
 # DELAY=min simulates with the minimum delays (hold check, e.g. at the fast corner ff_n40C_1v95);
 # the default max matches the setup check.
+# SIGNOFF= and OUT_ROOT= pick another sign-off folder (e.g. runs/signoff_ss) and output root.
 # A corner other than the image's typical one needs libs/sky130_fd_sc_hd__<CORNER>.lib
 # (scripts/get_corner_libs.sh). SIM_CLK=auto runs the full test at the shortest period that
 # passes STA in STA_PERIODS. Parasitics (SPEF) are the flow's single extraction corner.
@@ -30,15 +31,16 @@ SIM_IMAGE="${SIM_IMAGE:-$(ls -t "$HOME"/containers/iverilog-*.sqsh | head -1)}"
 CLK="${CLK:-2.8}"; UTIL="${UTIL:-60}"; N="${N:-2000}"; N_SWEEP="${N_SWEEP:-300}"
 PERIODS="${PERIODS:-2.8 2.7 2.6 2.5 2.45 2.4 2.35 2.3 2.25 2.2 2.1 2.0 1.8 1.6}"
 DELAY="${DELAY:-max}"; CORNER="${CORNER:-tt_025C_1v80}"; SIM_CLK="${SIM_CLK:-$CLK}"; STA_PERIODS="${STA_PERIODS:-}"
-RUN="runs/signoff/clk${CLK}_u${UTIL}"
+SIGNOFF="${SIGNOFF:-runs/signoff}"; OUT_ROOT="${OUT_ROOT:-runs/sdfsim}"
+RUN="$SIGNOFF/clk${CLK}_u${UTIL}"
 NET="$RUN/work/results/sky130hd/gcd/base"
 if [ "$CORNER" = tt_025C_1v80 ]; then
   LIB_FILE=/OpenROAD-flow-scripts/flow/platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
-  OUT="runs/sdfsim/clk${CLK}_u${UTIL}"
+  OUT="$OUT_ROOT/clk${CLK}_u${UTIL}"
 else
   LIB_FILE="/work/libs/sky130_fd_sc_hd__${CORNER}.lib"
   [ -f "libs/sky130_fd_sc_hd__${CORNER}.lib" ] || { echo "no libs/sky130_fd_sc_hd__${CORNER}.lib: run scripts/get_corner_libs.sh" >&2; exit 1; }
-  OUT="runs/sdfsim/clk${CLK}_u${UTIL}_${CORNER}"
+  OUT="$OUT_ROOT/clk${CLK}_u${UTIL}_${CORNER}"
 fi
 [ "$DELAY" = max ] || OUT="${OUT}_${DELAY}"
 [ -f "$NET/6_final.odb" ] || { echo "no $NET/6_final.odb: run slurm/signoff.sbatch first" >&2; exit 1; }

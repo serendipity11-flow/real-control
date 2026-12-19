@@ -1,0 +1,17 @@
+make: Entering directory '/OpenROAD-flow-scripts/flow'
+/opt/orfs-python/bin/python3 /OpenROAD-flow-scripts/flow/scripts/run_command.py --log /work/runs/signoff_ss/clk12_u50/work/logs/sky130hd/gcd/base/6_drc.log --tee -- \
+         /opt/orfs-python/bin/python3 /OpenROAD-flow-scripts/flow/util/klayout_drc.py --deck=/OpenROAD-flow-scripts/flow/platforms/sky130hd/drc/sky130hd_drc.py --in-gds=/work/runs/signoff_ss/clk12_u50/work/results/sky130hd/gcd/base/6_final.gds --report-file=/work/runs/signoff_ss/clk12_u50/work/reports/sky130hd/gcd/base/6_drc.lyrdb
+Reading /work/runs/signoff_ss/clk12_u50/work/results/sky130hd/gcd/base/6_final.gds ..
+    0.0s DRC section
+    0.0s BEOL section
+    2.5s OFFGRID-ANGLES section
+    2.6s Writing report database: /work/runs/signoff_ss/clk12_u50/work/reports/sky130hd/gcd/base/6_drc.lyrdb ..
+    2.6s Total violations: 0
+Elapsed time: 0:02.77[h:]min:sec. CPU time: user 4.55 sys 0.12 (168%). Peak memory: 133384KB.
+# Hacky way of getting DRV count (don't error on no matches)
+grep -c "<value>" /work/runs/signoff_ss/clk12_u50/work/reports/sky130hd/gcd/base/6_drc.lyrdb > /work/runs/signoff_ss/clk12_u50/work/reports/sky130hd/gcd/base/6_drc_count.rpt || [[ $? == 1 ]]
+make: Leaving directory '/OpenROAD-flow-scripts/flow'
+
+real	0m3.010s
+user	0m4.710s
+sys	0m0.188s

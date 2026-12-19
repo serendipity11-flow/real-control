@@ -1,0 +1,12 @@
+Reading /work/runs/signoff_ss/clk12_u50/work/results/sky130hd/gcd/base/6_final.gds ..
+    0.0s DRC section
+    0.0s FEOL section
+  121.6s BEOL section
+  124.1s FEOL section
+  124.5s OFFGRID-ANGLES section
+  124.5s Writing report database: /work/runs/signoff_ss/clk12_u50/drc_feol.lyrdb ..
+  124.5s Total violations: 0
+
+real	2m4.711s
+user	2m6.948s
+sys	0m0.243s
