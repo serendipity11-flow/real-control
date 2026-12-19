@@ -24,3 +24,5 @@ manipulation/results/*
 
 # chip_design: the tool and job logs are the evidence for the README claims
 !chip_design/**/*.log
+# chip_design: corner Liberty files are downloaded by scripts/get_corner_libs.sh, not committed
+chip_design/libs/

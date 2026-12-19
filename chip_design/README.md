@@ -16,7 +16,8 @@ An open-source chip design flow, run end to end and then used as a data source f
 | `slurm/signoff.sbatch` | Reruns one setting with logic-equivalence checks on, then KLayout DRC (default deck and with transistor-level rules) and LVS |
 | `sim/tb_gcd.v`, `sim/gl_model.ys` | Self-checking testbench, and the Yosys script that turns a sky130 gate netlist into plain Verilog using the cell functions in the Liberty file |
 | `sim/write_sdf.tcl`, `sim/lib2verilog.py`, `sim/prep_sdf.py` | Write the SDF delay file with OpenSTA; generate cell models with timing paths from the Liberty file; adapt SDF and netlist to what Icarus Verilog 12 can annotate |
-| `slurm/sdfsim.sbatch`, `analysis/plot_sdf_sweep.py` | Timing simulation with SDF delays at the sign-off clock and a sweep of faster clocks; plot of the sweep |
+| `slurm/sdfsim.sbatch`, `analysis/plot_sdf_sweep.py` | Timing simulation with SDF delays at the sign-off clock and a sweep of faster clocks; plot of the sweep. `CORNER=` selects another Liberty corner, `STA_PERIODS=` adds STA at each listed period |
+| `scripts/get_corner_libs.sh`, `sim/sta_period.tcl`, `analysis/plot_corners.py` | Download the slow-corner Liberty file (pinned commit, into `libs/`, not committed); STA at one period and corner; plot of the sweeps at both corners |
 | `slurm/build_sim_image.sbatch`, `slurm/gatesim.sbatch` | Builds an Icarus Verilog image; runs the testbench on the RTL, the synthesized netlist and the final netlist of one sign-off run and compares them |
 | `analysis/plot_layout.py` | Renders a GDS layout to PNG (whole die and a zoom) with a small built-in GDS reader |
 | `scripts/run_one.sh` | Runs one ORFS run. It copies the stock gcd `config.mk` and `constraint.sdc` and changes only the clock period and the utilization. It sets a separate `WORK_HOME` for each run |
@@ -35,6 +36,10 @@ CLK=2.8 UTIL=60 sbatch slurm/signoff.sbatch         # sign-off checks for one se
 sbatch slurm/build_sim_image.sbatch                 # once: Icarus Verilog image
 CLK=2.8 UTIL=60 sbatch slurm/gatesim.sbatch         # gate-level simulation of that run
 CLK=2.8 UTIL=60 sbatch slurm/sdfsim.sbatch          # timing simulation with SDF delays
+bash scripts/get_corner_libs.sh                     # once: slow-corner Liberty file into libs/
+STA=$(python3 -c "print(' '.join(f'{2.8+0.25*i:g}' for i in range(54)))")
+CORNER=ss_n40C_1v40 SIM_CLK=auto STA_PERIODS="$STA" \
+  PERIODS="16 15 14 13.5 13 12.75 12.5 12.25 12 11.5 11 10.5 10 9 8 2.8" sbatch slurm/sdfsim.sbatch
 ```
 
 The analysis needs numpy, scipy, pandas, matplotlib, scikit-learn and Pillow, and runs on a laptop:
@@ -89,12 +94,14 @@ The gain is real but modest on a 35-point grid with two inputs. The optimum lies
 | Layout vs. schematic | KLayout LVS | "Netlists match" |
 | Gate-level simulation: RTL, synthesized and final netlist, same testbench | Icarus Verilog 12 (job 41159) | All 2017 transactions correct, logs identical cycle by cycle |
 | Timing simulation: final netlist with SDF delays at 2.8 ns | Icarus Verilog 12 (job 41166) | All 2017 transactions correct, log identical to the RTL; fails from 2.30 ns down |
+| Setup timing at the slow corner (ss, −40 °C, 1.40 V) | OpenSTA (job 41252) | **Fails at 2.8 ns** by 8.79 ns; needs a clock of at least 12.78 ns. Hold passes (+0.705 ns) |
+| Timing simulation at the slow corner | Icarus Verilog 12 (job 41252) | Hangs at 2.8 ns; at 12.8 ns all 2017 transactions correct, log identical to the RTL |
 | IR drop on the power grid | OpenROAD | at most 261 µV of 1.8 V |
 
 The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_final.gds`, the job logs with the equivalence, DRC and LVS output, the DRC result databases (`*.lyrdb`, which open in KLayout's marker browser) and the final timing report `6_finish.rpt`. ORFS's own images of this chip (all layers, placement, routing, clock tree, congestion, IR drop, worst path) are in [results/orfs_images_clk2.8_u60/](results/orfs_images_clk2.8_u60/); the render made here is [results/layout_clk2.8_u60.png](results/layout_clk2.8_u60.png).
 
 This is clean as far as the open flow can check. It is still not a tape-out claim:
-- Timing was checked at one corner only, the default typical corner of the sky130hd platform. Real sign-off adds slow and fast corners, which matters for automotive's −40 to 150 °C range.
+- The flow closed timing at the typical corner only, the default of the sky130hd platform. Checked afterwards at a slow corner, the same layout needs a 4.6 times longer clock (see the slow-corner section below). Real sign-off closes timing at every corner in the flow itself; the fast corner, where hold is checked, was not run here.
 - The KLayout deck is ORFS's own, not the foundry's Magic or Calibre deck.
 - Simulation used cell models made from the Liberty file. The timing simulation skips wire delays (at most 6.6 ps here) and setup and hold checks, which Icarus does not support. Coverage was not measured.
 - The stock gcd config uses a timing-repair policy that the tool itself flags as "experimental, do not use for production".
@@ -110,16 +117,16 @@ Two separate questions: is it **correct**, meaning it will work as manufactured,
 | Does the logic do what the spec says? | Simulation with a self-checking testbench, coverage, formal properties on the RTL | Simulated against a reference model: 2017 transactions, 0 errors. No coverage measurement or formal properties |
 | Do the gates behave like the RTL? | Gate-level simulation of the netlists with the same testbench | Synthesized and final netlists match the RTL cycle by cycle |
 | Did synthesis and layout keep that logic? | Logic-equivalence check (LEC) of each netlist against the previous one | Passed |
-| Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner; timing simulation with SDF delays as a cross-check | STA passed at the typical corner only; timing simulation passes at 2.8 ns |
+| Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner; timing simulation with SDF delays as a cross-check | Passes at the typical corner; **fails at the slow corner** unless the clock is slowed to 12.78 ns. Fast corner not checked |
 | Are signals electrically sound? | Max slew, capacitance and fanout; IR drop; electromigration | First three and IR drop passed; electromigration not checked |
 | Can the foundry build it? | DRC against the foundry's rule deck, antenna rules | Passed with ORFS's KLayout deck |
 | Is the layout the circuit we meant? | LVS: the netlist extracted from the layout vs. the design netlist | Passed |
 
 **Good.** These checks compare against targets and alternatives:
 - **Targets met:** the clock frequency, area and power the spec asks for. For gcd at 2.8 ns, that is 357 MHz, a 4108 µm² die and 1.5 mW.
-- **Margin:** how much slack is left for variation and ageing. +0.05 ns is 2 % of the clock period, which is thin. Real projects keep a guard band and check the slow corner.
+- **Margin:** how much slack is left for variation and ageing. +0.05 ns is 2 % of the clock period, which is thin. At the slow corner there is no margin at all: −8.79 ns.
 - **Trade-off:** whether a better point exists. The sweep is the tool for this: 2.8 ns at 60 % has the smallest die area × period of all 13 feasible settings, and no feasible setting is both smaller and faster.
-- **Robustness:** whether it still works at the edges, such as hot, cold, low voltage, or aged. That needs multi-corner timing and reliability analysis, which this folder does not do.
+- **Robustness:** whether it still works at the edges, such as hot, cold, low voltage, or aged. This folder checks one slow corner after the fact; it does not do multi-corner optimization, the fast corner or reliability analysis.
 
 To check it yourself:
 - Read the summary lines of `signoff/clk2.8_u60/6_finish.rpt`: `wns`, `tns`, the hold, slew, capacitance and fanout violation counts, and power.
@@ -171,5 +178,31 @@ Getting Icarus Verilog 12 to apply the delays took four fixes, each found with a
 - Wire delays (`INTERCONNECT`) are not supported by Icarus 12. They are skipped; the largest is 6.6 ps.
 
 After these fixes `-sdf-verbose` reports no warnings other than the 801 skipped wire delays. Files are in [results/sdfsim_clk2.8_u60/](results/sdfsim_clk2.8_u60/): the SDF as written and as simulated, the timing report with the critical path, the generated cell models, and the logs.
+
+**Timing at the slow corner** (job 41252; check at the typical corner, job 41239). The flow above closed timing with the typical-corner Liberty file only: typical transistors, 25 °C, 1.80 V. A real chip must also work when its transistors come out slow, the supply sags and the temperature is at its limits. The ORFS image ships only the typical file, so `scripts/get_corner_libs.sh` downloads `sky130_fd_sc_hd__ss_n40C_1v40.lib` from the OpenROAD repository's test data, pinned to one commit. It describes slow-slow transistors at −40 °C and 1.40 V. The same layout and parasitics then go through the same two steps as above with that file:
+- **STA at many clock periods.** `sim/sta_period.tcl` takes the run's `constraint.sdc` with only the period changed, so input and output delays still scale with it as in the flow. It reports setup and hold slack. As a check, the same loop at the typical corner gives +0.0506 ns at 2.8 ns, the published sign-off value, and puts the limit between 2.74 ns (−0.009) and 2.75 ns (+0.001).
+- **SDF timing simulation** at the shortest period that passes STA, and in a sweep around it.
+
+| | Typical corner | Slow corner |
+| --- | --- | --- |
+| Setup slack at 2.8 ns, register to register | +0.051 ns | −8.790 ns |
+| Setup slack at 2.8 ns, to and from the pins | +0.118 ns | −7.982 ns |
+| Shortest clock period STA allows | 2.75 ns (364 MHz) | 12.78 ns (78 MHz), set by the paths to the output pins |
+| Same, register to register only | 2.75 ns | 11.59 ns |
+| Flip-flop setup time on the critical path | 0.27 ns | 1.32 ns |
+| Hold slack at 2.8 ns | +0.558 ns | +0.705 ns |
+| SDF simulation at 2.8 ns | PASS, log identical to the RTL | FAIL: hangs from the first transactions |
+| SDF simulation at the STA limit (full test, 2017 transactions) | | 12.8 ns: PASS, log identical to the RTL |
+| Shortest period the simulation sweep passes | 2.35 ns (fails at 2.30) | 10 ns (fails at 9) |
+
+![SDF sweep at two corners](results/sdf_corners.png)
+
+Reading it:
+- **The 2.8 ns chip does not meet timing at the slow corner.** At 2.8 ns it misses by 8.79 ns, so its clock must be 4.6 times longer: 78 MHz instead of 357 MHz. The SDF simulation agrees: at 2.8 ns the controller hangs at once, and at the STA limit of 12.8 ns the full test passes with a log identical to the RTL. A real flow closes timing at all corners together (multi-corner, multi-mode), or the spec limits the operating range. A chip signed off at the typical corner alone is the mistake this check exists to catch.
+- **Hold gets easier, not harder, at the slow corner:** +0.705 ns against +0.558 ns. Hold is at risk when the data path is fast, so it is checked at the fast corner (`ff_n40C_1v95`, which the script can also download). That was not run.
+- **The gap between STA and simulation follows the same pattern at both corners.** At the slow corner the limit is set by the output pins: the slack there grows 0.8 ns per ns of clock, because the output delay in the SDC is 20 % of the period. The simulation still passes below that limit, so the testbench never reads an output that is still changing; why was not traced further. Register to register, STA allows 11.59 ns, or 10.27 ns without the setup time that Icarus does not check. The simulation passes at 10 ns and fails at 9. At the typical corner, the same numbers are 2.75 ns, 2.48 ns, and a pass at 2.35 ns.
+- **This corner is an extreme one.** 1.40 V is 22 % below the nominal 1.80 V. The sky130 library also has slow corners at 1.60 V, where the slow-down would be smaller; the right corner depends on the supply range in the spec. This one is used because it is the slow file in OpenROAD's test data. The parasitics are the flow's single extraction at nominal wire resistance and capacitance, not a worst-case wire corner. The SDF min/max spread grows from 0.057 ns to 0.66 ns at this corner; the simulation uses max throughout.
+
+Files: [results/sdfsim_clk2.8_u60_ss_n40C_1v40/](results/sdfsim_clk2.8_u60_ss_n40C_1v40/) (STA report at 2.8 ns, slack at each period, SDF, logs) and `sta_periods.txt` and the job 41239 log in [results/sdfsim_clk2.8_u60/](results/sdfsim_clk2.8_u60/) for the typical-corner check.
 
 **Limits.** This is one tiny design, one PDK and two settings, and every number comes from a single run per setting. Only one setting was rerun (the sign-off run), and it matched exactly; run-to-run variation was not measured more widely. Transfer to other designs, which the Huang et al. survey names as the open problem, is not tested here.
