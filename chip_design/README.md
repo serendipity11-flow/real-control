@@ -1,0 +1,120 @@
+# Chip design hands-on: OpenROAD sweep, PPA surrogate, design-space search
+
+An open-source chip design flow, run end to end and then used as a data source for machine learning. A small digital block goes from Verilog to a routed layout. A sweep of tool settings gives a power-performance-area (PPA) dataset. A Gaussian-process surrogate and a constrained Bayesian-optimization search are then trained and tested on it. The best layout is checked with the open sign-off tools.
+
+1. **Flow.** Run [OpenROAD-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) (ORFS) from RTL to a routed GDS on the free SkyWater 130 nm PDK (`sky130hd`). The design is `gcd`, a greatest-common-divisor block of a few hundred cells.
+2. **Sweep.** Run a 7 × 5 grid: clock period {1.1, 1.5, 2.0, 2.4, 2.8, 3.4, 4.0} ns × `CORE_UTILIZATION` {30, 40, 50, 60, 70} %. That makes 35 full runs. For each run, record worst slack, total negative slack, cell and die area, power, DRC count, and wall time per run and per stage. The stock gcd setting is 1.1 ns and 38 %.
+3. **Surrogate.** Fit a Gaussian process on (log clock period, utilization) for WNS, area and power. Check it by leave-one-out: RMSE, and the coverage of the 90 % predictive interval, which tells you whether the uncertainty can be trusted. Add a learning curve over 5 to 20 training runs.
+4. **Search.** Use constrained Bayesian optimization to minimize die area × clock period, subject to the flow finishing and WNS ≥ 0. It uses expected improvement times P(WNS ≥ 0) from a second GP. The search is replayed over the sweep and compared with random search by counting the tool runs needed to find the best feasible setting.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `slurm/import_image.sbatch` | Imports the pinned Docker image `openroad/orfs:26Q4-797-g307a24571` (18 Dec 2026) to `~/containers/orfs-<tag>.sqsh` with enroot and prints the tool versions |
+| `slurm/sweep.sbatch` | Runs the grid inside that image, 8 runs in parallel with 2 cores each, then collects the results. It resumes when resubmitted |
+| `slurm/signoff.sbatch` | Reruns one setting with logic-equivalence checks on, then KLayout DRC (default deck and with transistor-level rules) and LVS |
+| `analysis/plot_layout.py` | Renders a GDS layout to PNG (whole die and a zoom) with a small built-in GDS reader |
+| `scripts/run_one.sh` | Runs one ORFS run. It copies the stock gcd `config.mk` and `constraint.sdc` and changes only the clock period and the utilization. It sets a separate `WORK_HOME` for each run |
+| `scripts/collect.py` | Turns the metrics JSON and logs from each run into `results/gcd_sweep.csv`, and saves all metrics to `results/gcd_sweep_all.json` |
+| `analysis/analyze.py` | Runs locally. Writes the table, heatmaps, surrogate calibration and search comparison to `results/` |
+
+## How to run
+
+On a SLURM cluster with enroot, from this folder. The partition and account lines in `slurm/*.sbatch` are those of the cluster used here; change them for yours.
+
+```bash
+sbatch slurm/import_image.sbatch                    # once, about 1.8 GB download
+CLOCKS="1.1" UTILS="38" sbatch slurm/sweep.sbatch   # smoke test: stock gcd settings
+sbatch slurm/sweep.sbatch                           # full 35-run grid
+CLK=2.8 UTIL=60 sbatch slurm/signoff.sbatch         # sign-off checks for one setting
+```
+
+The analysis needs numpy, scipy, pandas, matplotlib, scikit-learn and Pillow, and runs on a laptop:
+
+```bash
+python analysis/analyze.py results/gcd_sweep.csv
+python analysis/plot_layout.py signoff/clk2.8_u60/6_final.gds results/layout_clk2.8_u60.png
+```
+
+To look at the layout interactively, open `signoff/clk2.8_u60/6_final.gds` in [KLayout](https://www.klayout.de/). The ORFS `gui_final` target needs a display, which the cluster does not provide.
+
+## Results (18 Dec 2026)
+
+Run on a university SLURM cluster: image import job 40424, smoke test job 40425, sweep job 40428 (node 093, 12 cores, 6 runs in parallel, 24 min in all). The tools in the image are OpenROAD 26Q4-3723-ge545fa7c8a and Yosys 0.68. The clock grid is 1.1, 1.5, 2.0, 2.4, 2.8, 3.4 and 4.0 ns rather than the first plan, because the smoke test showed that stock gcd misses its own 1.1 ns target by 1.2 ns. A grid that stops at 2.5 ns would have had almost no settings that meet timing.
+
+Files: [table](results/gcd_sweep_table.md), [heatmaps](results/gcd_sweep_heatmaps.png), [surrogate](results/surrogate.md) with [plot](results/surrogate_loo.png), [search](results/search.md) with [plot](results/search.png), raw data in `results/gcd_sweep.csv` and `results/gcd_sweep_all.json`. [results/layout_clk2.4_u50.png](results/layout_clk2.4_u50.png) is a render of the 2.4 ns, 50 % layout made by `analysis/plot_layout.py`, which reads the GDS without extra packages. This setting misses timing by 0.11 ns. ORFS also writes its own images for each run (placement, routing, clock tree, congestion, IR drop, worst path) as `work/reports/sky130hd/gcd/base/final_*.webp`; those of the signed-off chip are below.
+
+**What the flow did:**
+- **Timing.** Slack improves steadily as the clock relaxes. Timing first closes at 2.8 ns (WNS +0.01 to +0.12 ns), so gcd in sky130hd reaches about 2.5 ns, which is about 400 MHz. The stock setting of 1.1 ns ends with WNS −1.2 ns and TNS −54 ns.
+- **Area.** Die area is set by utilization: 8070 µm² at 30 % and 3540 µm² at 70 %. Cell area without filler grows from 3000 to 4370 µm² as the clock tightens, because timing repair adds buffers. That growth is also why 10 of the 35 runs fail. At 60–70 % utilization and clocks of 2.4 ns or faster, the repaired cells no longer fit the core: placement reports utilization above 100 % or cells it cannot legalize.
+- **Run time.** A run takes 0.75–1.3 min on 2 cores, and failing runs stop after 10–40 s. Total power falls from 4.7 mW to 1.0 mW, roughly in proportion to clock frequency. The densest setting that completed (3.4 ns, 70 %) spent 20 min in detailed routing fixing routing violations and still missed timing by 0.03 ns. Run time is hard to predict from the settings: one setting took about 20 times longer than its neighbours.
+
+**Surrogate.** A GP was fitted on the 25 completed runs and checked by leaving out one run at a time.
+
+| Target | Error / spread of target | Coverage of 90 % interval |
+| --- | --- | --- |
+| WNS | 0.29 | 88 % |
+| Cell area excl. fill | 0.11 | 76 % |
+| Total power | 0.10 | 92 % |
+
+WNS and power are well calibrated. The area model is too confident (76 % instead of 90 %), so its intervals need widening, or a better input such as the synthesized area, before anyone trusts it. The lesson: check calibration, not only accuracy. The learning curve shows that the error per spread falls from about 0.6 with 5 runs to about 0.2 with 20.
+
+**Search.** The goal was the smallest die area × clock period with a completed flow and WNS ≥ 0. The best setting is 2.8 ns at 60 %, which sits right next to the failure region. Over 100 replays from 4 random starting runs:
+
+| Strategy | Runs to find the best (median) | 90th percentile |
+| --- | --- | --- |
+| Random search | 20 | 32 |
+| Constrained Bayesian optimization | 14 | 22 |
+
+The gain is real but modest on a 35-point grid with two inputs. The optimum lies at the edge of the failure region, where the feasibility model is least sure. The acquisition settings were not tuned on this data, so the comparison is fair.
+
+**Sign-off of the 2.8 ns, 60 % chip** (the search's best setting; job 40779 with the transistor-level DRC added in job 40780, `slurm/signoff.sbatch`). The flow was rerun from scratch with equivalence checking on (`LEC_CHECK=1`). It reproduced the sweep's numbers exactly: WNS +0.0506 ns, die area 4108 µm², power 1.51 mW, wirelength 5926 µm.
+
+| Check | Tool | Result |
+| --- | --- | --- |
+| Logic equivalence: netlist after timing repair and final netlist vs. synthesis | Kepler Formal | Passed both |
+| Setup and hold timing | OpenSTA | WNS +0.05 ns, 0 setup and 0 hold violations |
+| Electrical: max slew, capacitance, fanout | OpenSTA | 0 violations |
+| Routing DRC and antennas | OpenROAD detailed router | 0 violations |
+| Design rules, metal stack (ORFS default deck, `FEOL = False`) | KLayout, sky130hd Python deck | 0 violations |
+| Design rules including transistor level (same deck with `FEOL = True`) | KLayout | 0 violations, 103 s |
+| Layout vs. schematic | KLayout LVS | "Netlists match" |
+| IR drop on the power grid | OpenROAD | at most 261 µV of 1.8 V |
+
+The evidence is in [signoff/clk2.8_u60/](signoff/clk2.8_u60/): the layout `6_final.gds`, the job logs with the equivalence, DRC and LVS output, the DRC result databases (`*.lyrdb`, which open in KLayout's marker browser) and the final timing report `6_finish.rpt`. ORFS's own images of this chip (all layers, placement, routing, clock tree, congestion, IR drop, worst path) are in [results/orfs_images_clk2.8_u60/](results/orfs_images_clk2.8_u60/); the render made here is [results/layout_clk2.8_u60.png](results/layout_clk2.8_u60.png).
+
+This is clean as far as the open flow can check. It is still not a tape-out claim:
+- Timing was checked at one corner only, the default typical corner of the sky130hd platform. Real sign-off adds slow and fast corners, which matters for automotive's −40 to 150 °C range.
+- The KLayout deck is ORFS's own, not the foundry's Magic or Calibre deck.
+- The RTL was not simulated.
+- The stock gcd config uses a timing-repair policy that the tool itself flags as "experimental, do not use for production".
+
+## How to tell whether a chip design is good
+
+Two separate questions: is it **correct**, meaning it will work as manufactured, and is it **good**, meaning it meets its targets and beats the alternatives? A layout can be correct and still a poor design.
+
+**Correct.** Each check below must pass. The right column says where it stands for the signed-off gcd.
+
+| Question | Check | Here |
+| --- | --- | --- |
+| Does the logic do what the spec says? | Simulation with a testbench, coverage, formal properties on the RTL | Not done: the RTL is ORFS's example and was not simulated here |
+| Did synthesis and layout keep that logic? | Logic-equivalence check (LEC) of each netlist against the previous one | Passed |
+| Is it fast enough on every path? | Static timing analysis: setup and hold, at every process, voltage and temperature corner | Passed at the typical corner only |
+| Are signals electrically sound? | Max slew, capacitance and fanout; IR drop; electromigration | First three and IR drop passed; electromigration not checked |
+| Can the foundry build it? | DRC against the foundry's rule deck, antenna rules | Passed with ORFS's KLayout deck |
+| Is the layout the circuit we meant? | LVS: the netlist extracted from the layout vs. the design netlist | Passed |
+
+**Good.** These checks compare against targets and alternatives:
+- **Targets met:** the clock frequency, area and power the spec asks for. For gcd at 2.8 ns, that is 357 MHz, a 4108 µm² die and 1.5 mW.
+- **Margin:** how much slack is left for variation and ageing. +0.05 ns is 2 % of the clock period, which is thin. Real projects keep a guard band and check the slow corner.
+- **Trade-off:** whether a better point exists. The sweep is the tool for this: 2.8 ns at 60 % has the smallest die area × period of all 13 feasible settings, and no feasible setting is both smaller and faster.
+- **Robustness:** whether it still works at the edges, such as hot, cold, low voltage, or aged. That needs multi-corner timing and reliability analysis, which this folder does not do.
+
+To check it yourself:
+- Read the summary lines of `signoff/clk2.8_u60/6_finish.rpt`: `wns`, `tns`, the hold, slew, capacitance and fanout violation counts, and power.
+- Grep the job logs for `passed lec test`, `Total violations` and `Netlists match`.
+- Open the GDS in KLayout together with the `.lyrdb` files to see any DRC markers.
+- Look at the congestion, IR-drop and worst-path images.
+
+**Limits.** This is one tiny design, one PDK and two settings, and every number comes from a single run per setting. Only one setting was rerun (the sign-off run), and it matched exactly; run-to-run variation was not measured more widely. Transfer to other designs, which the Huang et al. survey names as the open problem, is not tested here.

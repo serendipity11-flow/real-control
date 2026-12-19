@@ -1,0 +1,34 @@
+35 runs, 25 completed, 13 meet timing, 13 feasible; mean wall 1.4 min -> results
+# GP surrogate on 25 completed runs (inputs: log clock period, utilisation)
+
+Leave-one-out: each run is predicted from all the others. Coverage = share of held-out runs inside the 90 % predictive interval (well calibrated: about 90 %).
+
+| target | LOO RMSE | RMSE / std of target | 90 % coverage | mean interval half-width |
+|---|---|---|---|---|
+| WNS (ns) | 0.1655 | 0.29 | 88% | 0.2153 |
+| cell area excl. fill (um2) | 58.25 | 0.11 | 76% | 65.66 |
+| total power (mW) | 0.1043 | 0.10 | 92% | 0.1453 |
+
+## Learning curve (random training subsets, test on the remaining runs, 30 repeats)
+
+| training runs | WNS (ns) RMSE / std | cell area excl. fill (um2) RMSE / std | total power (mW) RMSE / std |
+|---|---|---|---|
+| 5 | 0.62 | 0.71 | 0.44 |
+| 8 | 0.50 | 0.47 | 0.26 |
+| 12 | 0.38 | 0.31 | 0.21 |
+| 16 | 0.35 | 0.24 | 0.12 |
+| 20 | 0.26 | 0.15 | 0.11 |
+
+# Constrained design-space search over the 35-point sweep
+
+Goal: smallest die area x clock period with a completed flow and WNS >= 0. Best point in the grid: clock 2.8 ns, utilisation 60 %, die area 4108 um2, WNS 0.0506 ns. 13 of 35 points are feasible.
+
+Both strategies start from the same 4 random runs; 100 repeats. BO = GP on log(objective) x expected improvement, times P(WNS >= 0) from a second GP.
+
+| strategy | median runs to find the best | 90th percentile | mean |
+|---|---|---|---|
+| random search | 20 | 32 | 19.0 |
+| constrained BO | 14 | 22 | 14.1 |
+
+With a mean of 1.4 min per run, the median saving is 9 min of tool time on this tiny design; on a real block one run takes hours.
+

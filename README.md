@@ -2,7 +2,8 @@
 
 Four robotics projects from 2026: a robot car driven by MPC on a learned model, a study of a
 learned imitation policy, a robot arm data and state-estimation bench, and contact-rich
-manipulation in simulation. Each folder is self-contained, with its own README.
+manipulation in simulation. A fifth folder applies the same machine-learning tools to chip design.
+Each folder is self-contained, with its own README.
 
 | Folder | What it is | Where it ran |
 | --- | --- | --- |
@@ -10,6 +11,7 @@ manipulation in simulation. Each folder is self-contained, with its own README.
 | [`picar/`](picar/) | SunFounder PiCar-X: target approach, obstacle avoidance, and overhead-camera MPC with a learned car model | Physical car (Raspberry Pi) and Windows PC |
 | [`robot_arm/`](robot_arm/) | ROBOTIS OpenManipulator-X: data recording for identification, state estimation and optimal control | Physical arm with an overhead camera |
 | [`manipulation/`](manipulation/) | Franka FR3 peg-in-hole: Cartesian impedance control compared with position control | MuJoCo simulation only |
+| [`chip_design/`](chip_design/) | Open-source chip design flow (OpenROAD, SkyWater 130 nm): a PPA sweep, a calibrated surrogate, design-space search, and the sign-off checks of one layout | SLURM cluster, in a container |
 
 ## Case studies
 
@@ -60,10 +62,19 @@ At 0.2 mm clearance per side, impedance control succeeded in 42 of 50 trials and
 control in 23. See [`manipulation/README.md`](manipulation/README.md) and the
 [report](manipulation/report/peg_in_hole_report.pdf).
 
+### `chip_design/`: PPA surrogate and design-space search on an open chip flow
+- A small digital block (`gcd`) goes from Verilog to a routed layout with OpenROAD-flow-scripts, 35 times, over clock period × core utilization.
+- A Gaussian-process surrogate predicts slack, area and power, checked for calibration.
+- Constrained Bayesian optimization finds the best feasible setting in a median of 14 tool runs, against 20 for random search.
+- The best layout (2.8 ns, 60 %) passes logic equivalence, timing, DRC and LVS with the open tools.
+
+See [`chip_design/README.md`](chip_design/README.md), which also explains how to tell whether a chip design is good.
+
 ## License
 
 - **Code:** MIT, see [`LICENSE`](LICENSE).
 - **Reports, figures, photos, videos and data:** CC BY 4.0, see [`LICENSE-docs.md`](LICENSE-docs.md).
 - **Third-party material** keeps its own license, see
   [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). In particular, the Franka FR3 model in
-  `manipulation/assets/franka_fr3/` is derived from MuJoCo Menagerie under Apache-2.0.
+  `manipulation/assets/franka_fr3/` is derived from MuJoCo Menagerie under Apache-2.0, and the
+  chip layout in `chip_design/signoff/` contains SkyWater sky130 standard cells under Apache-2.0.

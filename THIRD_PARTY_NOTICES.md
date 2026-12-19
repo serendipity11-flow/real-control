@@ -15,6 +15,12 @@ The changes to the FR3 model are listed at the top of
 of position actuators, an added tool mount, wrist force/torque sensor and peg, and the keyframe
 removed. The meshes are unchanged.
 
+| Material | Location | Source | License |
+| --- | --- | --- | --- |
+| Layout of the `gcd` block, made with OpenROAD-flow-scripts; it contains the layouts of the SkyWater sky130 high-density standard cells (`sky130_fd_sc_hd`) | `chip_design/signoff/clk2.8_u60/6_final.gds`, and the images and renders of it in `chip_design/results/` | [SkyWater sky130 PDK](https://github.com/google/skywater-pdk) | Apache-2.0 |
+| `gcd` design configuration and timing constraints, with the clock period and utilization changed | `chip_design/signoff/clk2.8_u60/config.mk`, `constraint.sdc` | [OpenROAD-flow-scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts) `flow/designs/sky130hd/gcd/` | BSD-3-Clause |
+| Reports, logs and images written by the OpenROAD, Yosys, KLayout and Kepler Formal tools | `chip_design/results/`, `chip_design/signoff/` | Tool output from the `openroad/orfs:26Q4-797-g307a24571` container | CC BY 4.0 (output of the author's runs) |
+
 ## Referenced but not included
 
 | Work | Used in | License | Note |
@@ -24,6 +30,7 @@ removed. The meshes are unchanged.
 | SunFounder `picarx`, `robot_hat`, `vilib` | `picar/python/hardware.py` | GPL-2.0 | Imported at runtime on the Raspberry Pi and installed separately from SunFounder. Not included or modified here. |
 | ROBOTIS DynamixelSDK (`dynamixel-sdk`) | `robot_arm/omx/` | Apache-2.0 | Installed from PyPI (`robot_arm/requirements.txt`). |
 | NormFlowSDE | `picar/overhead/nfsde_*`, `case_studies/mpc_robot_car/` | The author's own research code | Not included. The small trained car models in `picar/overhead/nfsde/` and `flowcar.npz` are the author's and fall under CC BY 4.0. |
+| OpenROAD-flow-scripts with OpenROAD, Yosys, KLayout and Kepler Formal | `chip_design/` | BSD-3-Clause, ISC, GPL-3.0 and others, per tool | Run from the public `openroad/orfs` Docker image; not included. |
 | MuJoCo, NumPy, OpenCV, PyTorch, JAX/Equinox, Matplotlib and other Python packages | throughout | Their own open-source licenses | Installed from the package index (`requirements.txt` files). Not included. |
 
 Product names (Franka, ROBOTIS, OpenManipulator, Dynamixel, SunFounder, PiCar-X, Raspberry Pi,
