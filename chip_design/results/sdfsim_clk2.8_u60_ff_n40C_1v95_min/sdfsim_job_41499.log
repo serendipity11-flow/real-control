@@ -1,0 +1,56 @@
+job=41499 clk=2.8 util=60 corner=ff_n40C_1v95 delay=min sim_clk=2.8 n=2000 n_sweep=300 periods=[2.8 2.0 1.7 1.6 1.5] sta_periods=[0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 4 8 12.8]
+library ("sky130_fd_sc_hd__ff_n40C_1v95") {
+        voltage : 1.9500000000;
+        temperature : -40.000000000;
+worst slack max 1.047
+worst slack min 0.344
+Startpoint: dpath.b_reg.out[0]$_DFFE_PP_
+            (rising edge-triggered flip-flop clocked by core_clock)
+SDF: 690 cells, 852 IOPATH, 801 INTERCONNECT, 268 timing checks
+43 cell types, 124 module paths -> /work/runs/sdfsim/clk2.8_u60_ff_n40C_1v95_min/cells_timing.v
+renamed 35 escaped instances in the netlist, 35 in the SDF; 0 edge IOPATHs rewritten; 3564 delay triplets, 0 with empty typical, largest min/max spread 0.0290 ns, all set to min; 801 INTERCONNECT entries (skipped by Icarus), largest 0.0066 ns
+== STA at each clock period (constraint.sdc with only the period changed)
+period_ns setup_wns_ns hold_wns_ns
+0.8 -0.8933 0.3439
+0.9 -0.7933 0.3439
+1.0 -0.6933 0.3439
+1.1 -0.5933 0.3439
+1.2 -0.4933 0.3439
+1.3 -0.3933 0.3439
+1.4 -0.2933 0.3439
+1.5 -0.1933 0.3439
+1.6 -0.0933 0.3439
+1.7 0.0067 0.3439
+1.8 0.1067 0.3439
+1.9 0.2067 0.3439
+2.0 0.3067 0.3439
+2.1 0.4067 0.3439
+2.2 0.5067 0.3439
+2.3 0.6067 0.3439
+2.4 0.7067 0.3439
+2.5 0.8067 0.3439
+2.6 0.8869 0.3439
+2.7 0.9669 0.3439
+2.8 1.0469 0.3439
+4 2.0069 0.3439
+8 5.2069 0.3439
+12.8 9.0469 0.3439
+shortest period passing STA in the list: 1.7
+Icarus Verilog version 12.0 (stable) ()
+== references and the full SDF test at 2.8 ns
+PASS: period 2.80 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 2.80 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+PASS: period 2.80 ns, 2017 transactions, 0 errors, 2109044 cycles in all, longest 65539 cycles
+real	1m40.738s
+SDF annotation warnings by kind (INTERCONNECT is expected; anything else means delays were lost):
+    801 SDF WARNING: INTERCONNECT not supported.
+warnings other than INTERCONNECT: 0
+zero at 2.8 ns: log identical to RTL
+sdf at 2.8 ns: log identical to RTL
+== clock sweep, 300 random tests each, stop after 10 errors
+SDF     2.8 ns: PASS: period 2.80 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     2.0 ns: PASS: period 2.00 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     1.7 ns: PASS: period 1.70 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     1.6 ns: PASS: period 1.60 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+SDF     1.5 ns: PASS: period 1.50 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles
+zero    1.5 ns: PASS: period 1.50 ns, 317 transactions, 0 errors, 416916 cycles in all, longest 65539 cycles

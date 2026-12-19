@@ -1,6 +1,6 @@
 """Make an OpenSTA SDF file and its netlist readable by Icarus Verilog 12.
 
-    python3 prep_sdf.py <netlist.v> <in.sdf> <out_netlist.v> <out.sdf>
+    python3 prep_sdf.py <netlist.v> <in.sdf> <out_netlist.v> <out.sdf> [max|min]
 
 Icarus 12 has three gaps, each checked with a one-cell test (see the README):
   1. Escaped instance names such as \\dpath.a_reg.out[0]$_DFFE_PP_ are read as a hierarchy
@@ -13,7 +13,8 @@ The SDF must carry typical values (write_sdf -include_typ): Icarus uses the typi
 each (min:typ:max) triplet, and an empty one means zero delay.
   4. OpenSTA's "typical" is the midpoint of min and max where they differ (different input
      slews). STA's setup check uses the max delays, so every triplet is set to (max:max:max):
-     the simulation then sees the same delays as the setup analysis.
+     the simulation then sees the same delays as the setup analysis. For a hold check, pass
+     "min": every triplet becomes (min:min:min), the delays STA's hold check uses.
 """
 import re
 import sys
@@ -23,7 +24,10 @@ def plain(name):
     return "esc_" + re.sub(r"[^A-Za-z0-9_]", "_", name)
 
 
-def main(net_in, sdf_in, net_out, sdf_out):
+def main(net_in, sdf_in, net_out, sdf_out, pick="max"):
+    if pick not in ("max", "min"):
+        raise SystemExit("pick must be max or min")
+    k = 3 if pick == "max" else 1
     net = open(net_in).read()
     escaped = sorted(set(re.findall(r"^\s*sky130_fd_sc_hd__\w+\s+\\(\S+)\s", net, flags=re.M)))
     mapping = {e: plain(e) for e in escaped}
@@ -54,11 +58,11 @@ def main(net_in, sdf_in, net_out, sdf_out):
     empty_typ = sum(1 for t in triplets if t[1] == "")
     spread = max((abs(float(c) - float(a)) for a, b, c in triplets if a and c), default=0.0)
     ic = [float(x) for x in re.findall(r"\(INTERCONNECT\s+\S+\s+\S+\s+\(([-0-9.]+):", sdf)]
-    sdf = re.sub(r"\(([-0-9.]+):([-0-9.]+):([-0-9.]+)\)", lambda m: f"({m.group(3)}:{m.group(3)}:{m.group(3)})", sdf)
+    sdf = re.sub(r"\(([-0-9.]+):([-0-9.]+):([-0-9.]+)\)", lambda m: f"({m.group(k)}:{m.group(k)}:{m.group(k)})", sdf)
     open(sdf_out, "w").write(sdf)
     print(f"renamed {len(mapping)} escaped instances in the netlist, {renamed} in the SDF; "
           f"{n_edge} edge IOPATHs rewritten; {len(triplets)} delay triplets, {empty_typ} with empty typical, "
-          f"largest min/max spread {spread:.4f} ns, all set to max; {len(ic)} INTERCONNECT entries (skipped by Icarus), "
+          f"largest min/max spread {spread:.4f} ns, all set to {pick}; {len(ic)} INTERCONNECT entries (skipped by Icarus), "
           f"largest {max(ic, default=0):.4f} ns")
     if empty_typ:
         raise SystemExit("SDF has empty typical values: write it with -include_typ")
